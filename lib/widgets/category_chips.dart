@@ -1,41 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/destination.dart';
 import '../providers/app_state.dart';
 import '../theme.dart';
+import '../utils/cultural_category_icons.dart';
 
 class CategoryChips extends StatelessWidget {
   final Future<void> Function()? onSubtypeDropdownTap;
+  final bool culturalCategoriesOnly;
 
-  const CategoryChips({super.key, this.onSubtypeDropdownTap});
+  const CategoryChips({
+    super.key,
+    this.onSubtypeDropdownTap,
+    this.culturalCategoriesOnly = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final isWide = MediaQuery.sizeOf(context).width >= 800;
+    if (culturalCategoriesOnly) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: _CategoryChipList(
+          categories: culturalDestinationCategories,
+          selectedCategory:
+              canonicalCulturalDestinationCategory(state.cultureType ?? '') ??
+                  '',
+          onSelected: (value) {
+            final clearSelection = state.cultureType == value;
+            state.setCategory('Budaya');
+            state.setCultureType(
+              clearSelection ? null : value,
+            );
+          },
+          showCulturalIcons: true,
+        ),
+      );
+    }
     final subcategoryDropdown = switch (state.category) {
       'Budaya' => SubCategoryDropdown(
           selected: state.cultureType,
-          options: const [
+          options: [
             ('', 'Semua Budaya'),
-            ('Cagar Budaya', 'Cagar Budaya'),
-            ('Warisan Budaya Tak Benda', 'Warisan Budaya Tak Benda'),
+            for (final category in culturalDestinationCategories)
+              (category, category),
           ],
           onSelected: context.read<AppState>().setCultureType,
-          onBeforeOpen: onSubtypeDropdownTap,
-        ),
-      'Alam' => SubCategoryDropdown(
-          selected: state.natureType,
-          options: const [
-            ('', 'Semua Alam'),
-            ('Gunung', 'Gunung'),
-            ('Danau', 'Danau'),
-            ('Kawah', 'Kawah'),
-            ('Laut', 'Laut'),
-            ('Air Terjun', 'Air Terjun'),
-            ('Lubuk', 'Lubuk'),
-          ],
-          onSelected: context.read<AppState>().setNatureType,
           onBeforeOpen: onSubtypeDropdownTap,
         ),
       _ => null,
@@ -46,37 +58,31 @@ class CategoryChips extends StatelessWidget {
       onSelected: context.read<AppState>().setCategory,
     );
 
-    if (isWide) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            Expanded(child: categoryList),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isWide)
+            Row(
+              children: [
+                Expanded(child: categoryList),
+                if (subcategoryDropdown != null) ...[
+                  const SizedBox(width: 16),
+                  SizedBox(width: 290, child: subcategoryDropdown),
+                ],
+              ],
+            )
+          else ...[
+            categoryList,
             if (subcategoryDropdown != null) ...[
-              const SizedBox(width: 16),
-              SizedBox(width: 290, child: subcategoryDropdown),
+              const SizedBox(height: 8),
+              subcategoryDropdown,
             ],
           ],
-        ),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: categoryList,
-        ),
-        if (subcategoryDropdown != null) ...[
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: subcategoryDropdown,
-          ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -85,11 +91,13 @@ class _CategoryChipList extends StatelessWidget {
   final List<String> categories;
   final String selectedCategory;
   final ValueChanged<String> onSelected;
+  final bool showCulturalIcons;
 
   const _CategoryChipList({
     required this.categories,
     required this.selectedCategory,
     required this.onSelected,
+    this.showCulturalIcons = false,
   });
 
   @override
@@ -106,6 +114,12 @@ class _CategoryChipList extends StatelessWidget {
           return _CategoryChip(
             label: category,
             selected: category == selectedCategory,
+            icon: showCulturalIcons && category != 'Semua Budaya'
+                ? culturalCategoryIcon(category)
+                : null,
+            iconColor: showCulturalIcons && category != 'Semua Budaya'
+                ? culturalCategoryColor(category)
+                : null,
             onTap: () => onSelected(category),
           );
         },
@@ -236,25 +250,22 @@ class _SubCategoryDropdownState extends State<SubCategoryDropdown> {
 }
 
 IconData _subCategoryIcon(String value) => switch (value) {
-      'Gunung' => Icons.landscape_outlined,
-      'Danau' => Icons.water_outlined,
-      'Kawah' => Icons.volcano_outlined,
-      'Laut' => Icons.waves_outlined,
-      'Air Terjun' => Icons.waterfall_chart_outlined,
-      'Lubuk' => Icons.pool_outlined,
-      'Cagar Budaya' => Icons.account_balance_outlined,
-      'Warisan Budaya Tak Benda' => Icons.theater_comedy_outlined,
-      _ => Icons.layers_outlined,
+      '' => Icons.layers_outlined,
+      _ => culturalCategoryIcon(value),
     };
 
 class _CategoryChip extends StatelessWidget {
   final String label;
   final bool selected;
+  final IconData? icon;
+  final Color? iconColor;
   final VoidCallback onTap;
 
   const _CategoryChip({
     required this.label,
     required this.selected,
+    this.icon,
+    this.iconColor,
     required this.onTap,
   });
 
@@ -270,13 +281,26 @@ class _CategoryChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.green),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-            color: selected ? Colors.white : Colors.black,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? Colors.white : iconColor,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                color: selected ? Colors.white : Colors.black,
+              ),
+            ),
+          ],
         ),
       ),
     );

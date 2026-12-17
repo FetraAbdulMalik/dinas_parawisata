@@ -41,7 +41,7 @@ class CopyrightFooter extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const Text(
-                '© 2026 Fetra Abdul Malik & dinas parawisata kabupaten garut',
+                '© 2026 Fetra Abdul Malik Barkah | Institut Teknologi Garut | Dinas Pariwisata Kabupaten Garut',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 8, color: AppColors.muted),
               ),

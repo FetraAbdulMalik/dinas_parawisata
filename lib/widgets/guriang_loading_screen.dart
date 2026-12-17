@@ -45,7 +45,7 @@ class _GuriangLoadingScreenState extends State<GuriangLoadingScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'GURIANG GARUT',
+                      'SILOKA GARUT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,

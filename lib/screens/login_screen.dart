@@ -47,8 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
       title: 'Masuk',
       showBack: true,
       heading: 'Selamat datang kembali',
-      description:
-          'Masuk untuk membuka peta dan menyimpan destinasi favorit.',
+      description: 'Masuk untuk membuka peta dan menyimpan destinasi favorit.',
       form: Form(
         key: _formKey,
         child: Column(
@@ -73,11 +72,13 @@ class _LoginScreenState extends State<LoginScreen> {
               alignment: Alignment.centerRight,
               child: GestureDetector(
                 onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text(
-                          'Hubungi Dinas Pariwisata untuk mengatur ulang kata sandi.')),
+                  SnackBar(
+                    content: const Text(
+                      'Hubungi Dinas Pariwisata untuk mengatur ulang kata sandi.',
+                    ),
+                  ),
                 ),
-                child: const Text('Lupa kata sandi?',
+                child: Text('Lupa kata sandi?',
                     style: TextStyle(
                         fontSize: 11,
                         color: AppColors.green,
@@ -96,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Belum punya akun? ',
+              Text('Belum punya akun? ',
                   style: TextStyle(fontSize: 12, color: Colors.white)),
               GestureDetector(
                 onTap: () async {
@@ -109,7 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     navigator.pop();
                   }
                 },
-                child: const Text('Daftar',
+                child: Text('Daftar',
                     style: TextStyle(
                         fontSize: 12,
                         color: Colors.white,
@@ -132,12 +133,13 @@ class _LoginScreenState extends State<LoginScreen> {
               }
             },
             icon: const Icon(Icons.explore_outlined),
-            label: const Text('Lanjutkan menjelajahi tanpa masuk'),
+            label: Text('Lanjutkan menjelajahi tanpa masuk'),
             style: TextButton.styleFrom(foregroundColor: Colors.white),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Data akun Anda digunakan untuk layanan aplikasi dan dijaga kerahasiaannya.',
+          Text(
+
+              'Data akun Anda digunakan untuk layanan aplikasi dan dijaga kerahasiaannya.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10,

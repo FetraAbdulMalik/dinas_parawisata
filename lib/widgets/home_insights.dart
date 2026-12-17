@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/destination.dart';
 import '../theme.dart';
+import '../utils/cultural_category_icons.dart';
 
 class GarutWeatherCard extends StatefulWidget {
   const GarutWeatherCard({super.key});
@@ -54,13 +55,13 @@ class _GarutWeatherCardState extends State<GarutWeatherCard> {
         future: _weather,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Text(
+            return Text(
               'Cuaca belum dapat dimuat. Periksa koneksi internet.',
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
+              style: const TextStyle(fontSize: 12, color: AppColors.muted),
             );
           }
           if (!snapshot.hasData) {
-            return const Row(
+            return Row(
               children: [
                 SizedBox(
                   width: 18,
@@ -139,11 +140,13 @@ String _weatherDescription(int code) {
 }
 
 class DestinationMiniMap extends StatelessWidget {
+  final String title;
   final List<Destination> destinations;
   final ValueChanged<Destination> onTap;
 
   const DestinationMiniMap({
     super.key,
+    this.title = 'Peta Destinasi Garut',
     required this.destinations,
     required this.onTap,
   });
@@ -151,7 +154,7 @@ class DestinationMiniMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _InsightCard(
-      title: 'Peta Destinasi Garut',
+      title: title,
       child: Column(
         children: [
           SizedBox(
@@ -162,12 +165,7 @@ class DestinationMiniMap extends StatelessWidget {
                 options: const MapOptions(
                   initialCenter: LatLng(-7.216, 107.902),
                   initialZoom: 8.2,
-                  interactionOptions: InteractionOptions(
-                    flags: InteractiveFlag.drag |
-                        InteractiveFlag.pinchZoom |
-                        InteractiveFlag.doubleTapZoom |
-                        InteractiveFlag.scrollWheelZoom,
-                  ),
+                  interactionOptions: InteractionOptions(flags: 0),
                 ),
                 children: [
                   TileLayer(
@@ -178,25 +176,29 @@ class DestinationMiniMap extends StatelessWidget {
                   MarkerLayer(
                     markers: [
                       for (final destination in destinations)
-                        Marker(
-                          point: LatLng(
-                            destination.latitude,
-                            destination.longitude,
-                          ),
-                          width: 30,
-                          height: 36,
-                          child: Tooltip(
-                            message: destination.name,
-                            child: GestureDetector(
-                              onTap: () => onTap(destination),
-                              child: const Icon(
-                                Icons.location_on,
-                                color: AppColors.green,
-                                size: 30,
+                        if (destination.latitude != null &&
+                            destination.longitude != null)
+                          Marker(
+                            point: LatLng(
+                              destination.latitude!,
+                              destination.longitude!,
+                            ),
+                            width: 30,
+                            height: 36,
+                            child: Tooltip(
+                              message: destination.name,
+                              child: GestureDetector(
+                                onTap: () => onTap(destination),
+                                child: Icon(
+                                  culturalCategoryIcon(destination.category),
+                                  color: culturalCategoryColor(
+                                    destination.category,
+                                  ),
+                                  size: 28,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                     ],
                   ),
                 ],

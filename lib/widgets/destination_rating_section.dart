@@ -93,7 +93,9 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
     }
     if (_selectedRating == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih rating dari 1 sampai 5 bintang.')),
+        SnackBar(
+          content: const Text('Pilih rating dari 1 sampai 5 bintang.'),
+        ),
       );
       return;
     }
@@ -107,12 +109,16 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rating dan ulasan berhasil disimpan.')),
+        SnackBar(
+          content: const Text('Rating dan ulasan berhasil disimpan.'),
+        ),
       );
     } on Exception catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan ulasan: $error')),
+        SnackBar(
+          content: Text('Gagal menyimpan ulasan: $error'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -139,12 +145,16 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
         _reviewController.clear();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rating dan ulasan berhasil dihapus.')),
+        SnackBar(
+          content: const Text('Rating dan ulasan berhasil dihapus.'),
+        ),
       );
     } on Exception catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menghapus ulasan: $error')),
+        SnackBar(
+          content: Text('Gagal menghapus ulasan: $error'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -167,9 +177,9 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Rating dan Ulasan',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Row(
@@ -199,9 +209,9 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
                 isOwnReview: review.userId == state.currentAuthUserId,
               ),
             if (state.reviewsFor(widget.destination.id).isEmpty)
-              const Text(
+              Text(
                 'Jadilah yang pertama memberikan ulasan.',
-                style: TextStyle(fontSize: 13, color: AppColors.muted),
+                style: const TextStyle(fontSize: 13, color: AppColors.muted),
               ),
           ],
           const SizedBox(height: 12),
@@ -234,7 +244,7 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
             minLines: 2,
             maxLines: 4,
             maxLength: 1000,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Tulis ulasan (opsional)',
               border: OutlineInputBorder(),
             ),
@@ -250,7 +260,7 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
                   TextButton.icon(
                     onPressed: _saving ? null : _deleteReview,
                     icon: const Icon(Icons.delete_outline),
-                    label: const Text('Hapus ulasan'),
+                    label: Text('Hapus ulasan'),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.red.shade700,
                     ),
@@ -267,7 +277,9 @@ class _DestinationRatingSectionState extends State<DestinationRatingSection> {
                           ),
                         )
                       : const Icon(Icons.send_outlined, size: 17),
-                  label: Text(myReview == null ? 'Kirim ulasan' : 'Perbarui'),
+                  label: Text(
+                    myReview == null ? 'Kirim ulasan' : 'Perbarui',
+                  ),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.green,
                     foregroundColor: Colors.white,

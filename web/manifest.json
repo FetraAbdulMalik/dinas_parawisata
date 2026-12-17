@@ -1,11 +1,11 @@
 {
-    "name": "Guriang Garut",
-    "short_name": "Guriang",
+    "name": "SILOKA GARUT",
+    "short_name": "SILOKA",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#e9ecf1",
     "theme_color": "#2b6a0a",
-    "description": "Panduan wisata dan budaya Kabupaten Garut.",
+    "description": "Katalog kebudayaan dan warisan Kabupaten Garut.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

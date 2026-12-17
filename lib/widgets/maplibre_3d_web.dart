@@ -55,7 +55,7 @@ class _MapLibre3DWebViewState extends State<MapLibre3DWebView> {
       final frame = web.HTMLIFrameElement()
         ..style.cssText =
             'border: 0; width: 100%; height: 100%; pointer-events: ${widget.isInteractive ? 'auto' : 'none'};'
-        ..setAttribute('title', 'Peta 3D Guriang Garut')
+        ..setAttribute('title', 'Peta 3D SILOKA GARUT')
         ..srcdoc = widget.html.toJS;
       _frame = frame;
       return frame;

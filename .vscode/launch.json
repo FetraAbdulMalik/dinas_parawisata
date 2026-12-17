@@ -3,7 +3,7 @@
   "configurations": [
     
     {
-      "name": "Guriang Garut (Supabase)",
+      "name": "SILOKA GARUT (Supabase)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",

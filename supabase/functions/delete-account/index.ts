@@ -47,6 +47,17 @@ Deno.serve(async (request: Request) => {
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { error: avatarError } = await adminClient.storage
+    .from("profile-avatars")
+    .remove([`${data.user.id}/avatar`]);
+  if (avatarError) {
+    console.error("Could not remove profile avatar", avatarError.message);
+    return new Response("Could not remove profile avatar", {
+      status: 500,
+      headers: corsHeaders,
+    });
+  }
+
   const { error } = await adminClient.auth.admin.deleteUser(data.user.id);
   if (error) {
     console.error("Could not delete authenticated user", error.message);

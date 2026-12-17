@@ -32,17 +32,91 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    final error = await context
-        .read<AppState>()
-        .register(_name.text, _email.text, _password.text);
+    final appState = context.read<AppState>();
+    final result =
+        await appState.register(_name.text, _email.text, _password.text);
     if (!mounted) return;
     setState(() => _loading = false);
-    if (error != null) {
+    if (result.error != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+          .showSnackBar(SnackBar(content: Text(result.error!)));
+    } else if (result.requiresEmailVerification) {
+      await _showEmailVerificationDialog(
+        appState,
+        _email.text.trim().toLowerCase(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
     } else {
       Navigator.of(context).pop();
     }
+  }
+
+  Future<void> _showEmailVerificationDialog(
+    AppState appState,
+    String email,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        var resending = false;
+        String? feedback;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Periksa email Anda'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tautan verifikasi akan dikirim ke $email. '
+                  'Periksa juga folder Spam atau Junk.',
+                ),
+                if (feedback != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    feedback!,
+                    style: TextStyle(
+                      color: feedback!.startsWith('Gagal') ||
+                              feedback!.startsWith('Email belum')
+                          ? Theme.of(context).colorScheme.error
+                          : null,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    resending ? null : () => Navigator.of(dialogContext).pop(),
+                child: const Text('Nanti'),
+              ),
+              FilledButton(
+                onPressed: resending
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          resending = true;
+                          feedback = null;
+                        });
+                        final error =
+                            await appState.resendSignupVerification(email);
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() {
+                          resending = false;
+                          feedback = error ??
+                              'Permintaan kirim ulang berhasil. Periksa '
+                                  'kotak masuk dan folder Spam/Junk.';
+                        });
+                      },
+                child: Text(resending ? 'Mengirim...' : 'Kirim ulang email'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -61,9 +135,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               label: 'Nama lengkap',
               hint: 'Masukkan nama lengkap',
               controller: _name,
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Nama wajib diisi'
-                  : null,
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Nama wajib diisi' : null,
             ),
             AuthField(
               label: 'Email',
@@ -99,11 +172,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       bottom: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Sudah punya akun? ',
+          Text('Sudah punya akun? ',
               style: TextStyle(fontSize: 12, color: Colors.white)),
           GestureDetector(
             onTap: () => Navigator.of(context).maybePop(),
-            child: const Text('Masuk',
+            child: Text('Masuk',
                 style: TextStyle(
                     fontSize: 12,
                     color: Colors.white,

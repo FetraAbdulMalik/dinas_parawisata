@@ -1,0 +1,104 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" agent="Antigravity" version="24.7.0">
+  <diagram id="arsitektur-siloka" name="Arsitektur Sistem SILOKA GARUT">
+    <mxGraphModel dx="1422" dy="820" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="L_USER" value="LAPISAN PENGGUNA (AKTOR)" style="swimlane;whiteSpace=wrap;html=1;startSize=32;fillColor=#12345A;fontColor=#FFFFFF;fontStyle=1;fontSize=12;strokeColor=#12345A;swimlaneFillColor=#F8FAFC;rounded=1;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="30" width="1400" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="U_PUB" value="Pengunjung Publik&#10;(Katalog ODCB/OPK, NALAR PDF, Berita/Event, FAQ)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E6EEF9;strokeColor=#12345A;fontColor=#12345A;fontStyle=1;fontSize=11;" vertex="1" parent="L_USER">
+          <mxGeometry x="40" y="46" width="400" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="U_REG" value="Pengguna Terdaftar&#10;(Peta Budaya 3D, Rating/Ulasan, Favorit, Profil &amp; Privasi)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E6EEF9;strokeColor=#12345A;fontColor=#12345A;fontStyle=1;fontSize=11;" vertex="1" parent="L_USER">
+          <mxGeometry x="500" y="46" width="400" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="U_ADM" value="Administrator Disparbud&#10;(CRUD Konten, Unggah PDF/Media, Verifikasi SK)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=20;fillColor=#E6EEF9;strokeColor=#12345A;fontColor=#12345A;fontStyle=1;fontSize=11;" vertex="1" parent="L_USER">
+          <mxGeometry x="960" y="46" width="400" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="L_CLIENT" value="LAPISAN PRESENTASI / KLIEN (FLUTTER 3 &amp; DART - SINGLE CODEBASE)" style="swimlane;whiteSpace=wrap;html=1;startSize=32;fillColor=#12345A;fontColor=#FFFFFF;fontStyle=1;fontSize=12;strokeColor=#12345A;swimlaneFillColor=#F1F5F9;rounded=1;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="190" width="1400" height="220" as="geometry" />
+        </mxCell>
+        <mxCell id="C_WEB" value="Aplikasi Web SPA (build/web/ &amp; web/index.html)&#10;• MainShell &amp; SiteNavigationHeader (Responsif &gt;= 1024 px + Global Search)&#10;• CulturalModulesScreen (Beranda: Hero, 2 Kartu ODCB/OPK, Kesenian, Pilihan Editor, NALAR, Mini Map)&#10;• MapScreen (Peta 3D), DetailScreen (Galeri &amp; Video), NalarCategoryScreen (PDF), NewsEventsScreen, FaqScreen" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#12345A;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_CLIENT">
+          <mxGeometry x="30" y="48" width="660" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="C_MOBILE" value="Aplikasi Android &amp; Layar Manajemen (app-release.apk)&#10;• Antarmuka Katalog, Peta WebView &amp; Pemutar Media Luring/Daring&#10;• LoginScreen, RegisterScreen, ProfileScreen &amp; PrivacyScreen (Hapus Akun)&#10;• AdminDestinationsScreen, AdminDigitalBooksScreen, AdminNewsEventsScreen" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#12345A;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_CLIENT">
+          <mxGeometry x="720" y="48" width="650" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="L_MID" value="LAPISAN LOGIKA APLIKASI, CACHE LOKAL &amp; INTEGRASI LAYANAN" style="swimlane;whiteSpace=wrap;html=1;startSize=32;fillColor=#12345A;fontColor=#FFFFFF;fontStyle=1;fontSize=12;strokeColor=#12345A;swimlaneFillColor=#F8FAFC;rounded=1;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="450" width="1400" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="M_STATE" value="State Management &amp; Utilitas&#10;• AppState (Provider Reactive State)&#10;• GlobalSearch (searchEverything)&#10;• PasswordPolicy &amp; Validasi PDF/SK" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#EEF4FA;strokeColor=#12345A;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_MID">
+          <mxGeometry x="30" y="50" width="360" height="135" as="geometry" />
+        </mxCell>
+        <mxCell id="M_SQLITE" value="Cache SQLite Lokal (Offline-First)&#10;• DatabaseHelper (guriang_garut.db, v27)&#10;• sqflite / sqflite_common_ffi_web&#10;• Tabel: users (SHA-256+Salt), destinations,&#10;  favorites, cultural_records" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ECFDF5;strokeColor=#047857;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_MID">
+          <mxGeometry x="420" y="50" width="380" height="135" as="geometry" />
+        </mxCell>
+        <mxCell id="M_EXT" value="Layanan Pihak Ketiga &amp; Media Eksternal&#10;• MapLibre GL JS + OpenFreeMap / OpenStreetMap (3D Terrain)&#10;• Google Maps Route (url_launcher)&#10;• YouTube Player (youtube_player_iframe) &amp; Video MP4&#10;• Open-Meteo API (Cuaca Garut)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFBEB;strokeColor=#B7791F;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_MID">
+          <mxGeometry x="830" y="50" width="540" height="135" as="geometry" />
+        </mxCell>
+        <mxCell id="L_BACK" value="LAPISAN BACKEND &amp; CLOUD (SUPABASE BaaS)" style="swimlane;whiteSpace=wrap;html=1;startSize=32;fillColor=#12345A;fontColor=#FFFFFF;fontStyle=1;fontSize=12;strokeColor=#12345A;swimlaneFillColor=#F1F5F9;rounded=1;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="700" width="1400" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="B_AUTH" value="Supabase Auth &amp; Edge Functions&#10;• Registrasi, Login &amp; Verifikasi Email (JWT)&#10;• Kebijakan Role is_guriang_admin()&#10;• Edge Function: delete-account" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#12345A;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_BACK">
+          <mxGeometry x="30" y="52" width="350" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="B_PG" value="PostgreSQL Database (29 Migrasi + RLS)&#10;• profiles (trigger protect_guriang_admin_flag)&#10;• destinations &amp; cultural_records (6 Modul / 10 OPK)&#10;• digital_books (NALAR) &amp; news_events&#10;• destination_reviews, destination_favorites&#10;• destination_search_stats (RPC) &amp; user_activity_logs" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ECFDF5;strokeColor=#047857;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_BACK">
+          <mxGeometry x="410" y="52" width="510" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="B_STOR" value="Supabase Storage (Public &amp; Admin-Write Buckets)&#10;• destination-images, destination-videos, destination-audio&#10;• news-event-images, news-event-audio&#10;• digital-books (PDF NALAR) &amp; digital-book-covers&#10;• profile-avatars (Foto Profil Pengguna)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#12345A;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_BACK">
+          <mxGeometry x="950" y="52" width="420" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="L_OPS" value="LAPISAN PENGUJIAN &amp; DISTRIBUSI" style="swimlane;whiteSpace=wrap;html=1;startSize=32;fillColor=#334155;fontColor=#FFFFFF;fontStyle=1;fontSize=12;strokeColor=#334155;swimlaneFillColor=#F8FAFC;rounded=1;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1010" width="1400" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="O_TEST" value="Pengujian Sistem&#10;• Black Box Testing (9 Skenario Fungsional Web)&#10;• 22 Berkas Automated Unit &amp; Widget Test (direktori test/)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#334155;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_OPS">
+          <mxGeometry x="30" y="44" width="650" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="O_DIST" value="Distribusi &amp; Dokumentasi&#10;• tools/build_website.ps1 -&gt; build/web/ &amp; downloads/guriang-garut.apk&#10;• README.md, database_manual.sql &amp; 29 Skrip Migrasi" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFFFFF;strokeColor=#334155;fontColor=#1A1A1A;fontSize=11;" vertex="1" parent="L_OPS">
+          <mxGeometry x="720" y="44" width="650" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="E1" value="HTTPS / Browser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="U_PUB" target="C_WEB">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E2" value="HTTPS / Sesi Login" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="U_REG" target="C_WEB">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E3" value="Kelola Admin / Web" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="U_ADM" target="C_MOBILE">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E4" value="Event UI &amp; Query" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="C_WEB" target="M_STATE">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E5" value="Event UI &amp; CRUD" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="C_MOBILE" target="M_STATE">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E6" value="Read/Write Cache Luring" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#047857;fontColor=#047857;fontSize=10;fontStyle=1;" edge="1" parent="1" source="M_STATE" target="M_SQLITE">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E7" value="Render Peta 3D, Video, Rute" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#B7791F;fontColor=#B7791F;fontSize=10;fontStyle=1;" edge="1" parent="1" source="C_WEB" target="M_EXT">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E8" value="Auth &amp; Edge API (HTTPS)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="M_STATE" target="B_AUTH">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E9" value="REST API &amp; RPC (TLS)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#047857;fontColor=#047857;fontSize=10;fontStyle=1;" edge="1" parent="1" source="M_STATE" target="B_PG">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E10" value="Sinkronisasi Data" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#047857;fontColor=#047857;fontSize=10;fontStyle=1;" edge="1" parent="1" source="M_SQLITE" target="B_PG">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E11" value="Unggah &amp; Unduh Media/PDF" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#12345A;fontColor=#12345A;fontSize=10;fontStyle=1;" edge="1" parent="1" source="M_STATE" target="B_STOR">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E12" value="Verifikasi" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#334155;fontColor=#334155;fontSize=10;fontStyle=1;" edge="1" parent="1" source="C_WEB" target="O_TEST">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E13" value="Kompilasi Rilis" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#334155;fontColor=#334155;fontSize=10;fontStyle=1;" edge="1" parent="1" source="C_MOBILE" target="O_DIST">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

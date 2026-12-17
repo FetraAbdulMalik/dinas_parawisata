@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../models/destination.dart';
 import '../providers/app_state.dart';
-import '../screens/login_screen.dart';
 import '../theme.dart';
 import 'destination_image.dart';
 
@@ -25,35 +24,9 @@ class DestinationCard extends StatelessWidget {
     this.showFavoriteButton = true,
   });
 
-  Future<void> _toggleFavorite(BuildContext context) async {
-    final state = context.read<AppState>();
-    if (state.user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Masuk untuk menyimpan destinasi ke favorit.'),
-          action: SnackBarAction(
-            label: 'Masuk',
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const LoginScreen())),
-          ),
-        ),
-      );
-      return;
-    }
-    try {
-      await state.toggleFavorite(destination.id);
-    } on Exception catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memperbarui favorit: $error')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final isFavorite = state.favoriteIds.contains(destination.id);
+    context.watch<AppState>();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 23, vertical: 3),
       child: Material(
@@ -142,15 +115,21 @@ class DestinationCard extends StatelessWidget {
                   ),
                 ),
                 if (showFavoriteButton)
-                  IconButton(
-                    tooltip:
-                        isFavorite ? 'Hapus dari favorit' : 'Tambah ke favorit',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _toggleFavorite(context),
-                    icon: Icon(
-                      isFavorite ? Icons.favorite : Icons.favorite_border,
-                      color: isFavorite ? AppColors.green : AppColors.text,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.visibility_outlined,
+                          size: 18, color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${destination.viewCount}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 trailing ?? const Icon(Icons.chevron_right, size: 30),
               ],

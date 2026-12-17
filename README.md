@@ -1,7 +1,56 @@
-# Guriang Garut — Aplikasi Wisata (Flutter + Supabase)
+# SILOKA GARUT — Katalog Kebudayaan dan Warisan (Flutter + Supabase)
 
-Dibuat dari desain Figma "ui-parawisata": Masuk, Daftar, Home, Peta Budaya,
-Favorit, Detail + Pemutar Audio, Profil, Pengaturan Privasi, dan FAQ.
+Dibuat dari desain Figma "ui-parawisata": Masuk, Daftar, Home, Peta Destinasi,
+Favorit, Detail + Pemutar Audio, Profil, Pengaturan Privasi, dan FAQ. Antarmuka
+aplikasi menggunakan bahasa Indonesia.
+
+## Struktur repository dan alur distribusi
+
+### Struktur repository
+
+```text
+guriang_garut/
+├── assets/
+│   ├── images/                 # Foto, logo, dan ikon aplikasi
+│   └── stories/                # Cerita destinasi dalam format .txt
+├── lib/
+│   ├── db/                     # SQLite dan cache lokal
+│   ├── models/                 # Model destinasi, budaya, berita, dan buku
+│   ├── providers/              # State aplikasi
+│   ├── screens/                # Halaman dan alur UI Flutter
+│   ├── services/               # Integrasi Supabase dan layanan
+│   ├── utils/                  # Utilitas bersama
+│   └── widgets/                # Komponen UI bersama
+├── supabase/
+│   ├── config.toml
+│   └── functions/              # Supabase Edge Functions
+├── test/                       # Unit test dan widget test
+├── tools/
+│   └── build_website.ps1       # Build web dan salin APK ke paket web
+├── web/                        # Entry point dan konfigurasi Flutter Web
+├── android/                    # Proyek platform Android
+├── ios/                        # Proyek platform iOS
+├── linux/                      # Proyek platform Linux
+├── macos/                      # Proyek platform macOS
+├── windows/                    # Proyek platform Windows
+├── database_manual.sql          # Referensi skema SQLite
+├── pubspec.yaml                # Dependensi dan aset Flutter
+└── README.md
+```
+
+### Alur pengujian dan distribusi
+
+```mermaid
+flowchart LR
+    A["1. Pengujian suite<br/>flutter test"] --> B["2. Build Android<br/>flutter build apk --release"]
+    B --> C["3. Build web + paket APK<br/>tools/build_website.ps1"]
+    C --> D["4. Dokumentasi & rilis<br/>Publikasikan build/web"]
+```
+
+Build Android pada langkah 2 diperlukan lebih dulu karena script build website
+menyalin APK yang sudah dibuat ke `build/web/downloads/guriang-garut.apk`.
+Script menggunakan `.env` bila tersedia. Hasil website dipublikasikan dari
+folder `build/web/`.
 
 ## Cara menjalankan
 
@@ -23,23 +72,32 @@ Favorit, Detail + Pemutar Audio, Profil, Pengaturan Privasi, dan FAQ.
 
    Hasil: `build/app/outputs/flutter-apk/app-release.apk`
 
-## Aplikasi Guriang Garut di browser
+## Aplikasi SILOKA GARUT di browser
 
 Versi web menjalankan aplikasi Flutter yang sama dengan APK, termasuk katalog
-destinasi dan navigasi. Browser menyimpan data lokalnya sendiri; akun dan
-sinkronisasi Supabase memerlukan konfigurasi `.env`. Peta menggunakan tampilan
-terrain 3D. Setelah APK release dibuat, jalankan
+kebudayaan dan navigasi. Browser menyimpan data lokalnya sendiri; akun dan
+sinkronisasi Supabase memerlukan konfigurasi `.env`. Peta menampilkan relief
+terrain dan bangunan 3D pada zoom dekat. Data bangunan berasal dari
+OpenFreeMap/OpenStreetMap, sehingga detail objek bergantung pada ketersediaan
+pemetaan di tiap lokasi. Setelah APK release dibuat, jalankan
 script berikut dari PowerShell untuk membangun website dan menyalin APK ke
 folder unduhannya:
 
        .\tools\build_website.ps1
 
 Script ini juga memakai `.env` untuk mengaktifkan Supabase bila file tersedia.
-Publikasikan seluruh isi `build/web`. Pengunjung akan melihat halaman pembuka
-dengan pilihan **Buka Website** atau **Unduh Aplikasi Android**, lalu bisa
-membaca penjelasan fitur, destinasi, cerita, dan FAQ sebelum memilih. Aplikasi
-web baru dimuat setelah tombol **Buka Website** dipilih. APK tersedia di
-`downloads/guriang-garut.apk`.
+Publikasikan seluruh isi `build/web`. Pengunjung akan langsung membuka aplikasi
+web SILOKA GARUT di browser.
+
+## Verifikasi email pendaftaran
+
+Pendaftaran memerlukan Supabase Auth. Di Supabase Dashboard, aktifkan konfirmasi
+email pada **Authentication → Providers → Email**. Untuk mengirim email kepada
+pengguna secara andal, konfigurasi SMTP pada **Authentication → SMTP Settings**
+dan pastikan URL situs/redirect yang digunakan aplikasi terdaftar di
+**Authentication → URL Configuration**. Tanpa konfirmasi email aktif, Supabase
+dapat langsung membuat sesi dan tidak mengirim email verifikasi; tanpa SMTP
+khusus, pengiriman bawaan Supabase memiliki batasan.
 
 ## Database SQLite (lokal/offline)
 
@@ -58,54 +116,74 @@ Buka database kosong di DB Browser for SQLite, pilih tab **Execute SQL**, buka
 file `database_manual.sql`, lalu jalankan dengan tombol **▶**. Script membuat
 struktur tabel dan contoh destinasi beserta kategorinya untuk dipelajari.
 Tabel `users` berisi cache profil akun aplikasi dan tidak menyimpan kredensial
-Supabase. File SQL ini adalah salinan inspeksi dan tidak menggantikan database
-aktif aplikasi yang tersimpan di perangkat.
+Supabase. Untuk akun Supabase, nama disinkronkan ke metadata autentikasi dan
+tabel `profiles`; foto profil disimpan di bucket `profile-avatars` dan dicache
+di perangkat. Penghapusan akun melalui pengaturan privasi juga menghapus
+profil, favorit, dan foto profil cloud. File SQL ini adalah salinan inspeksi
+dan tidak menggantikan database aktif aplikasi yang tersimpan di perangkat.
 
 Destinasi diisi otomatis (seed), termasuk contoh Warisan Budaya Tak Benda Garut
 seperti Lais, Surak Ibra, dan Badeng. Untuk menambah atau mengubah data, edit
 daftar `data` di `_seed` atau `_seedIntangibleHeritage` sesuai jenis datanya.
 Versi database 6 menambahkan data budaya; versi 8 menambahkan cache UID Supabase
 dan jalur fallback media; versi 15 menambahkan cache foto profil lokal pada
-instalasi lama tanpa menghapus akun maupun daftar favorit. Koordinat destinasi bersifat perkiraan;
-verifikasi sebelum digunakan untuk navigasi.
+instalasi lama tanpa menghapus akun maupun daftar favorit; versi 18 menghapus
+destinasi alam dan favorit terkait, versi 19 menambahkan cache katalog budaya,
+versi 25 menghapus kembali kategori alam dari database lokal yang sudah lebih
+baru dari versi 18, dan versi 26 membersihkan data alam saat aplikasi memuat
+destinasi serta saat cache lokal disinkronkan.
+Koordinat destinasi bersifat perkiraan; verifikasi sebelum digunakan untuk
+navigasi.
 
-### Kategori budaya
+### Pokok Kebudayaan & Warisan
 
-Pilih kategori **Budaya** untuk menampilkan subkategori **Cagar Budaya** dan
-**Warisan Budaya Tak Benda** di baris kedua. Saat menambahkan data budaya di
-`_seed`, isi `category` dengan salah satu nama subkategori tersebut. Data lama
-berkategori `Budaya` otomatis diperlakukan sebagai **Cagar Budaya**.
+Beranda menyediakan enam katalog: manuskrip dan naskah kuno; cagar budaya;
+WBTB; bahasa, aksara, dan sastra; permainan dan olahraga tradisional; serta
+pengetahuan dan teknologi tradisional. Detail tiap katalog memiliki kolom
+khusus, termasuk transkripsi, klasifikasi, status penetapan, koordinat, dan
+inventarisasi sesuai jenisnya. Data katalog disimpan di Supabase dan dicache
+di perangkat untuk dibaca saat offline.
 
-## Audio dan video (offline, dari assets)
+Tabel `destinations` dipakai untuk data budaya yang terhubung dengan peta,
+favorit, dan ulasan; tabel tersebut tidak menerima destinasi alam. Koordinat
+destinasi boleh kosong, tetapi Latitude dan Longitude harus diisi bersamaan
+agar titik dapat ditampilkan di peta.
+Entri awal katalog budaya mencakup enam modul dan sepuluh kategori OPK. Entri
+awal diberi status
+"Perlu verifikasi"; template inventarisasi bukan klaim bahwa suatu objek atau
+koleksi telah dipastikan ada. Cocokkan setiap data dengan inventaris, komunitas,
+dan dokumen resmi sebelum mengubah status menjadi "Terverifikasi". Aplikasi
+mewajibkan referensi sumber sebelum status tersebut dapat dipilih.
 
-File audio/video **tidak disimpan di dalam database**; database hanya menyimpan
-path-nya (kolom `audio_asset` dan `video_asset` di tabel `destinations`).
+Akun admin dapat menambah, mengubah, dan menghapus data dari setiap modul.
+Foto dimasukkan sebagai URL gambar (satu tautan per baris). Supabase RLS
+membatasi perubahan katalog kepada admin.
 
-1. Taruh file di folder proyek:
-   - audio (.mp3) → `assets/audio/`
-   - video (.mp4) → `assets/video/`
-2. Nama file = nama destinasi huruf kecil, spasi jadi garis bawah. Contoh:
+Untuk mengelola verifikasi destinasi budaya langsung dari form admin, buka
+**Kelola destinasi → pilih destinasi → Edit destinasi**. Isi
+**Sumber / referensi** (URL atau nomor dokumen resmi) sebelum memilih
+**Terverifikasi**. Form menolak status terverifikasi tanpa sumber; SQL Supabase
+juga menerapkan aturan yang sama. Status dan referensi tampil pada halaman
+detail destinasi.
 
-       assets/audio/candi_cangkuang.mp3      assets/video/candi_cangkuang.mp4
-       assets/audio/situ_cangkuang.mp3       assets/video/situ_cangkuang.mp4
-       assets/audio/kawah_talaga_bodas.mp3   assets/video/kawah_talaga_bodas.mp4
-       assets/audio/gunung_papandayan.mp3    assets/video/gunung_papandayan.mp4
-       assets/audio/situ_bagendit.mp3        assets/video/situ_bagendit.mp4
-       assets/audio/kampung_pulo.mp3         assets/video/kampung_pulo.mp4
-       assets/audio/pemandian_air_panas_cipanas.mp3   (dan .mp4)
-       assets/audio/pantai_santolo.mp3                (dan .mp4)
+Favorit akun disinkronkan antarperangkat melalui Supabase. Favorit memerlukan
+sesi masuk; akun lokal lama tetap menyimpan favorit hanya di perangkat.
 
-3. Jalankan ulang aplikasi (`flutter run`). Tidak perlu mengubah kode.
-   File yang belum ada dilewati: tanpa audio, deskripsi dan cerita destinasi
-   dibacakan otomatis saat halaman detail dibuka; tanpa video, tampil foto
-   destinasi.
+Status lama destinasi tetap diterima untuk menjaga data yang sudah tersimpan.
+Kategori lama juga tetap dapat dibaca dan disesuaikan saat destinasi lama diedit.
+Kategori OPK seperti Manuskrip, Seni, dan Tradisi Lisan dipilih langsung dari
+dropdown kategori. Klasifikasi objek cagar budaya muncul khusus untuk objek
+diduga cagar budaya.
 
-Untuk destinasi baru, tambahkan barisnya di `_seed` lalu isi `audio_asset` dan
-`video_asset` dengan path file. Bila aplikasi sudah terpasang dengan database
-lama, hapus datanya (uninstall) atau naikkan `version` dan tambahkan migrasi.
+Admin dapat mengelola Berita & Event dengan judul, deskripsi, lokasi, tanggal,
+gambar, koordinat, harga tiket, dan status publikasi melalui menu Profil →
+Kelola berita & event.
 
-Saran: kompres video (mis. 480p/720p, di bawah ~10 MB per file) agar APK tidak
-terlalu besar.
+Admin juga dapat menambah dan mengedit PDF maksimal 20 MB pada halaman Produk
+Hukum, Buku Digital, dan Kajian. Buku digital dapat memakai sampul JPG, PNG,
+atau WebP maksimal 5 MB. Audio MP3 dapat ditambahkan pada editor destinasi dan
+berita/event.
+
 
 ## Cerita destinasi dari Word
 
@@ -119,7 +197,7 @@ ke kode:
    diganti garis bawah. Contoh:
 
        Candi Cangkuang                 -> assets/stories/candi_cangkuang.txt
-       Pemandian Air Panas Cipanas     -> assets/stories/pemandian_air_panas_cipanas.txt
+       Lais                            -> assets/stories/lais.txt
 
 4. Jalankan aplikasi. Saat database dibuat atau diperbarui, aplikasi menyalin
    file cerita yang cocok ke kolom `history` destinasi. Cerita tersimpan di
@@ -147,5 +225,5 @@ tersebut, atau hapus data aplikasi (ini juga menghapus akun dan favorit lokal).
   media/layar kunci. Jika aplikasi ditutup paksa, Android dapat menghentikan
   pemutaran. Teks yang belum memiliki MP3 memakai text-to-speech perangkat;
   TTS memerlukan data suara Bahasa Indonesia dan bukan pemutar latar belakang.
-- Ikon, jarak, dan warna mengikuti desain; avatar profil memakai inisial nama
-  karena gambar avatar Figma adalah ilustrasi.
+- Ikon, jarak, dan warna mengikuti desain; avatar profil menampilkan inisial
+  nama sampai pengguna memilih foto profil.

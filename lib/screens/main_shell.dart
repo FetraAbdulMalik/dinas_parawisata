@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../models/cultural_record.dart';
 import '../providers/app_state.dart';
-import '../theme.dart';
-import 'faq_screen.dart';
-import 'favorites_screen.dart';
-import 'home_screen.dart';
+import '../utils/global_search.dart';
+import '../widgets/site_navigation_header.dart';
+import 'cultural_modules_screen.dart';
+import 'detail_screen.dart';
 import 'login_screen.dart';
 import 'map_screen.dart';
+import 'news_events_screen.dart';
 import 'profile_screen.dart';
-import '../widgets/copyright_footer.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 
-/// Kerangka utama: AppBar hijau + menu samping + navigasi bawah 4 tab.
+/// Kerangka utama aplikasi dengan katalog, peta, dan profil.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -27,11 +29,14 @@ class _MainShellState extends State<MainShell>
   late final AnimationController _tabTransitionController;
   late final Animation<double> _tabOpacity;
   bool _searching = false;
+  bool _navigationMenuOpen = false;
+  bool _navigationHeaderVisible = true;
   final _searchCtl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    SiteNavigationActions.onSelectRootTab = _goTab;
     _tabTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
@@ -52,6 +57,7 @@ class _MainShellState extends State<MainShell>
 
   @override
   void dispose() {
+    SiteNavigationActions.onSelectRootTab = null;
     _tabTransitionController.dispose();
     _searchCtl.dispose();
     super.dispose();
@@ -61,7 +67,12 @@ class _MainShellState extends State<MainShell>
     if (_tabTransitionController.value < 0.5 || _pendingTab == null) return;
     final nextTab = _pendingTab!;
     _pendingTab = null;
-    if (mounted) setState(() => _tab = nextTab);
+    if (mounted) {
+      setState(() {
+        _tab = nextTab;
+        if (nextTab != 0) _navigationHeaderVisible = true;
+      });
+    }
   }
 
   void _toggleSearch() {
@@ -73,13 +84,14 @@ class _MainShellState extends State<MainShell>
   }
 
   void _goTab(int i) {
-    if ((i == 1 || i == 2) && context.read<AppState>().user == null) {
+    if (i == 1 && context.read<AppState>().user == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text(
-                'Silakan masuk atau daftar untuk membuka Peta dan Favorit.'),
+            content: Text(
+              'Silakan masuk atau daftar untuk membuka Peta Budaya.',
+            ),
             action: SnackBarAction(
               label: 'Masuk',
               onPressed: () {
@@ -98,271 +110,253 @@ class _MainShellState extends State<MainShell>
     }
   }
 
-  Widget _drawerItem(String label, VoidCallback onTap) => ListTile(
-        dense: true,
-        title: Text(label,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        onTap: () {
-          Navigator.of(context).pop();
-          onTap();
-        },
-      );
-
-  Widget _desktopNavigation() {
-    return Container(
-      width: 220,
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            child: Row(
-              children: [
-                Image.asset(
-                  'assets/images/logo_guriang_garut_header.png',
-                  width: 34,
-                  height: 44,
-                  fit: BoxFit.contain,
-                  semanticLabel: 'Logo Guriang Garut',
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'GURIANG GARUT',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 14,
-                      letterSpacing: 0.7,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _desktopNavItem(0, Icons.home_outlined, 'Beranda'),
-          _desktopNavItem(1, Icons.location_on_outlined, 'Peta'),
-          _desktopNavItem(2, Icons.favorite_border, 'Favorit'),
-          _desktopNavItem(3, Icons.person_outline, 'Profil'),
-          const Divider(height: 32),
-          ListTile(
-            leading: const Icon(Icons.help_outline),
-            title: const Text('FAQ'),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const FaqScreen())),
-          ),
-          const Spacer(),
-          const CopyrightFooter(),
-        ],
-      ),
-    );
-  }
-
-  Widget _desktopNavItem(int index, IconData icon, String label) {
-    final selected = _tab == index;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: ListTile(
-        leading: Icon(icon, color: selected ? AppColors.green : AppColors.text),
-        title: Text(
-          label,
-          style: TextStyle(
-            color: selected ? AppColors.green : AppColors.text,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          ),
-        ),
-        selected: selected,
-        selectedTileColor: AppColors.green.withValues(alpha: 0.10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        onTap: () => _goTab(index),
-      ),
-    );
-  }
-
-  Widget _accountAction(AppState state, bool isWide) {
-    final isSignedIn = state.user != null;
-    final onPressed = isSignedIn
-        ? () => _goTab(3)
-        : () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const LoginScreen()));
-
-    if (isWide && !isSignedIn) {
-      return TextButton.icon(
-        onPressed: onPressed,
-        icon: const Icon(Icons.person_outline),
-        label: const Text('Masuk'),
-        style: TextButton.styleFrom(foregroundColor: Colors.white),
-      );
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (_searching ||
+        _tab != 0 ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
     }
 
-    return IconButton(
-      tooltip: isSignedIn ? 'Profil' : 'Masuk',
-      onPressed: onPressed,
-      icon: Icon(
-        isSignedIn ? Icons.account_circle : Icons.account_circle_outlined,
-        size: 30,
+    final scrollDelta = notification is ScrollUpdateNotification
+        ? notification.scrollDelta
+        : null;
+    final visible = notification.metrics.pixels <= 0 ||
+        (scrollDelta != null && scrollDelta < 0);
+    final hidden = scrollDelta != null && scrollDelta > 0;
+    if ((visible && !_navigationHeaderVisible) ||
+        (hidden && _navigationHeaderVisible)) {
+      setState(() => _navigationHeaderVisible = visible);
+    }
+    return false;
+  }
+
+  Future<void> _openSearchResult(
+    BuildContext context,
+    AppState state,
+    GlobalSearchResult result,
+  ) async {
+    _toggleSearch();
+    switch (result.type) {
+      case GlobalSearchResultType.destination:
+        final destination = result.destination!;
+        final index = state.allDestinations
+            .indexWhere((item) => item.id == destination.id);
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => DetailScreen(
+              initialIndex: index < 0 ? 0 : index,
+              culturalRecord: result.culturalRecord,
+            ),
+          ),
+        );
+      case GlobalSearchResultType.culturalRecord:
+        final record = result.culturalRecord!;
+        CulturalModule? module;
+        for (final candidate in CulturalModule.all) {
+          if (candidate.id == record.moduleId) {
+            module = candidate;
+            break;
+          }
+        }
+        final resolvedModule = module;
+        if (resolvedModule == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Kategori catatan budaya tidak ditemukan.'),
+            ),
+          );
+          return;
+        }
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => CulturalRecordDetailScreen(
+              module: resolvedModule,
+              record: record,
+            ),
+          ),
+        );
+      case GlobalSearchResultType.news:
+      case GlobalSearchResultType.event:
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => NewsEventDetailScreen(
+              newsEvent: result.newsEvent!,
+            ),
+          ),
+        );
+      case GlobalSearchResultType.digitalBook:
+        final book = result.digitalBook!;
+        final uri = Uri.tryParse(book.pdfUrl);
+        if (uri == null || !uri.hasScheme) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Tautan PDF buku tidak valid.')),
+          );
+          return;
+        }
+        try {
+          final opened =
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+          if (!opened && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('PDF tidak dapat dibuka di perangkat ini.'),
+              ),
+            );
+          }
+        } on Exception catch (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Gagal membuka PDF: $error')),
+            );
+          }
+        }
+    }
+  }
+
+  Widget _globalSearchPanel(BuildContext context, AppState state) {
+    final results = searchEverything(
+      query: state.query,
+      destinations: state.allDestinations,
+      culturalRecords: state.culturalRecords,
+      newsEvents: state.newsEvents,
+      digitalBooks: state.digitalBooks,
+    );
+    final top = MediaQuery.paddingOf(context).top + 78;
+    final maxHeight =
+        (MediaQuery.sizeOf(context).height - top - 16).clamp(0.0, 420.0);
+    return Positioned(
+      top: top,
+      left: 16,
+      right: 16,
+      child: Center(
+        child: PointerInterceptor(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 760, maxHeight: maxHeight),
+            child: Material(
+              color: Colors.white,
+              elevation: 12,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: results.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text('Tidak ada hasil yang cocok.'),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: results.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final result = results[index];
+                        return ListTile(
+                          leading: Icon(_searchResultIcon(result.type)),
+                          title: Text(
+                            result.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            result.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () => _openSearchResult(context, state, result),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }
+
+  IconData _searchResultIcon(GlobalSearchResultType type) => switch (type) {
+        GlobalSearchResultType.destination => Icons.place_outlined,
+        GlobalSearchResultType.culturalRecord => Icons.auto_stories_outlined,
+        GlobalSearchResultType.news => Icons.newspaper_outlined,
+        GlobalSearchResultType.event => Icons.event_outlined,
+        GlobalSearchResultType.digitalBook => Icons.menu_book_outlined,
+      };
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final isWide = MediaQuery.sizeOf(context).width >= 900;
     final tabContent = FadeTransition(
       opacity: _tabOpacity,
       child: IndexedStack(
         index: _tab,
         children: [
-          HeroMode(enabled: _tab == 0, child: const HomeScreen()),
+          HeroMode(
+            enabled: _tab == 0,
+            child: CulturalModulesScreen(
+              onOpenMap: () => _goTab(1),
+              hasOverlayHeader: true,
+            ),
+          ),
           HeroMode(
             enabled: _tab == 1,
             child: state.user == null
                 ? const SizedBox.shrink()
-                : MapScreen(isActive: _tab == 1),
+                : MapScreen(
+                    isActive: _tab == 1,
+                    isInteractive: !_navigationMenuOpen,
+                  ),
           ),
           HeroMode(
             enabled: _tab == 2,
-            child: state.user == null
-                ? const SizedBox.shrink()
-                : const FavoritesScreen(),
+            child: const Padding(
+              padding: EdgeInsets.only(top: 78),
+              child: ProfileScreen(),
+            ),
           ),
-          HeroMode(enabled: _tab == 3, child: const ProfileScreen()),
         ],
       ),
     );
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        leading: isWide
-            ? null
-            : Builder(
-                builder: (ctx) => IconButton(
-                  icon: const Icon(Icons.menu, size: 34),
-                  onPressed: () => Scaffold.of(ctx).openDrawer(),
-                ),
-              ),
-        title: _searching
-            ? TextField(
-                controller: _searchCtl,
-                autofocus: true,
-                style: const TextStyle(color: Colors.white),
-                cursorColor: Colors.white,
-                decoration: const InputDecoration(
-                  hintText: 'search lokasi/ sejarah',
-                  hintStyle: TextStyle(color: Colors.white60),
-                  border: InputBorder.none,
-                ),
-                onChanged: (v) => context.read<AppState>().setQuery(v),
-              )
-            : Row(
-                children: [
-                  Image.asset(
-                    'assets/images/logo_guriang_garut_header.png',
-                    width: 34,
-                    height: 44,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Logo Guriang Garut',
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'GURIANG GARUT',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'serif',
-                        fontSize: 17,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-        actions: [
-          IconButton(
-            icon: Icon(_searching ? Icons.close : Icons.search, size: 32),
-            onPressed: _toggleSearch,
+      extendBodyBehindAppBar: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(78),
+        child: ClipRect(
+          child: AnimatedSlide(
+            key: const ValueKey('main-navigation-header'),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInOut,
+            offset:
+                _navigationHeaderVisible ? Offset.zero : const Offset(0, -1),
+            child: SiteNavigationHeader(
+              activeItem: switch (_tab) {
+                0 => 'Beranda',
+                1 => 'Peta Budaya',
+                2 => 'Profil',
+                _ => null,
+              },
+              onSearchToggle: _toggleSearch,
+              onNavigationMenuChanged: (isOpen) {
+                if (_navigationMenuOpen != isOpen) {
+                  setState(() => _navigationMenuOpen = isOpen);
+                }
+              },
+              onSearchChanged: (value) =>
+                  context.read<AppState>().setQuery(value),
+              searchController: _searchCtl,
+              searchActive: _searching,
+            ),
           ),
-          _accountAction(state, isWide),
-          const SizedBox(width: 8),
-        ],
+        ),
       ),
-      drawer: isWide
-          ? null
-          : Drawer(
-              backgroundColor: Colors.white.withValues(alpha: 0.95),
-              child: PointerInterceptor(
-                child: SafeArea(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 16),
-                      _drawerItem('HOME', () => _goTab(0)),
-                      _drawerItem('PETA BUDAYA', () => _goTab(1)),
-                      _drawerItem('FAVORITE', () => _goTab(2)),
-                      _drawerItem(
-                          'FAQ',
-                          () => Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => const FaqScreen()))),
-                      const Spacer(),
-                      _drawerItem('PROFILE', () => _goTab(3)),
-                      const CopyrightFooter(),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-      body: isWide
-          ? Row(
-              children: [
-                _desktopNavigation(),
-                const VerticalDivider(width: 1, thickness: 1),
-                Expanded(child: tabContent),
-              ],
-            )
-          : tabContent,
-      bottomNavigationBar: isWide
-          ? null
-          : PointerInterceptor(
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 6)],
-                ),
-                child: SafeArea(
-                  child: SizedBox(
-                    height: 64,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _navIcon(0, Icons.home_outlined, Icons.home_filled),
-                        _navIcon(
-                            1, Icons.location_on_outlined, Icons.location_on),
-                        _navIcon(2, Icons.favorite_border, Icons.favorite),
-                        _navIcon(3, Icons.person_outline, Icons.person),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
-
-  Widget _navIcon(int i, IconData off, IconData on) {
-    final selected = _tab == i;
-    return IconButton(
-      iconSize: 34,
-      onPressed: () => _goTab(i),
-      icon: Icon(selected ? on : off,
-          color: selected ? Colors.black : AppColors.text),
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: Stack(
+          children: [
+            Positioned.fill(child: tabContent),
+            if (_searching && state.query.trim().isNotEmpty)
+              _globalSearchPanel(context, state),
+          ],
+        ),
+      ),
     );
   }
 }

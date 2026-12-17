@@ -9,6 +9,7 @@ import '../providers/app_state.dart';
 import '../theme.dart';
 import '../utils/confirmation_dialog.dart';
 import '../widgets/destination_image.dart';
+import '../widgets/site_navigation_header.dart';
 
 class AdminDestinationsScreen extends StatelessWidget {
   const AdminDestinationsScreen({super.key});
@@ -36,7 +37,8 @@ class AdminDestinationsScreen extends StatelessWidget {
     final confirmed = await showConfirmationDialog(
       context: context,
       title: 'Hapus destinasi',
-      message: 'Hapus ${destination.name} beserta foto dan videonya?',
+      message:
+          'Hapus ${destination.name} beserta media gambarnya, audio, dan videonya?',
       confirmLabel: 'HAPUS',
     );
     if (!confirmed || !context.mounted) return;
@@ -61,7 +63,7 @@ class AdminDestinationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final destinations = context.watch<AppState>().allDestinations;
     return Scaffold(
-      appBar: AppBar(title: const Text('Kelola destinasi')),
+      appBar: const SiteNavigationHeader(title: 'Kelola destinasi'),
       body: destinations.isEmpty
           ? const Center(child: Text('Belum ada destinasi.'))
           : ListView.separated(
@@ -90,7 +92,11 @@ class AdminDestinationsScreen extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      '${destination.category} • ${destination.location}',
+                      '${canonicalDestinationEditorCategory(destination.category) ?? destination.category}'
+                      '${destination.heritageClass.isEmpty ? '' : ' · ${destination.heritageClass}'}'
+                      '${_designationStatusSummary(destination)}'
+                      ' • ${destination.location}\n'
+                      '${destination.verificationStatus}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -136,10 +142,29 @@ class AdminDestinationsScreen extends StatelessWidget {
   }
 }
 
+String _designationStatusSummary(Destination destination) {
+  final isHeritage = canonicalDestinationEditorCategory(
+        destination.category,
+      ) ==
+      'Objek Diduga Cagar Budaya';
+  if (isHeritage) {
+    final status = normalizeCulturalHeritageDesignationStatus(
+        destination.designationStatus);
+    return status == null ? '' : ' · Status penetapan cagar budaya: $status';
+  }
+  return ' · Status penetapan OPK: '
+      '${opkDesignationStatusLabel(destination.designationStatus)}';
+}
+
 class DestinationEditorScreen extends StatefulWidget {
-  const DestinationEditorScreen({super.key, this.destination});
+  const DestinationEditorScreen({
+    super.key,
+    this.destination,
+    this.initialObjectType,
+  });
 
   final Destination? destination;
+  final String? initialObjectType;
 
   @override
   State<DestinationEditorScreen> createState() =>
@@ -150,7 +175,6 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
   final _name = TextEditingController();
-  final _category = TextEditingController();
   final _location = TextEditingController();
   final _description = TextEditingController();
   final _history = TextEditingController();
@@ -161,7 +185,15 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
   final _facilities = TextEditingController();
   final _contact = TextEditingController();
   final _noSkBupati = TextEditingController();
+  final _sourceReference = TextEditingController();
+  final _videoUrl = TextEditingController();
 
+  String? _selectedObjectType;
+  String? _selectedCategory;
+  String? _selectedHeritageClass;
+  String? _selectedHeritageDesignationStatus;
+  String? _selectedOpkDesignationStatus;
+  String _verificationStatus = 'Perlu verifikasi';
   Uint8List? _imageBytes;
   String? _imageName;
   Uint8List? _videoBytes;
@@ -176,25 +208,45 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
   void initState() {
     super.initState();
     final destination = widget.destination;
-    if (destination == null) return;
+    if (destination == null) {
+      _selectedObjectType = widget.initialObjectType;
+      return;
+    }
     _name.text = destination.name;
-    _category.text = destination.category;
+    final canonicalCategory =
+        canonicalDestinationEditorCategory(destination.category);
+    _selectedObjectType =
+        canonicalCategory == 'Objek Diduga Cagar Budaya' ? 'ODCB' : 'OPK';
+    _selectedCategory = canonicalCategory == 'Objek Diduga Cagar Budaya'
+        ? null
+        : canonicalCategory;
+    _selectedHeritageClass = destination.heritageClass.isEmpty
+        ? culturalHeritageClassifications.first
+        : destination.heritageClass;
+    _selectedHeritageDesignationStatus =
+        normalizeCulturalHeritageDesignationStatus(
+      destination.designationStatus,
+    );
+    _selectedOpkDesignationStatus =
+        opkDesignationStatusLabel(destination.designationStatus);
     _location.text = destination.location;
     _description.text = destination.description;
     _history.text = destination.history;
-    _latitude.text = destination.latitude.toString();
-    _longitude.text = destination.longitude.toString();
+    _latitude.text = destination.latitude?.toString() ?? '';
+    _longitude.text = destination.longitude?.toString() ?? '';
     _openingHours.text = destination.openingHours;
     _ticketPrice.text = destination.ticketPrice;
     _facilities.text = destination.facilities;
     _contact.text = destination.contact;
     _noSkBupati.text = destination.noSkBupati;
+    _verificationStatus = destination.verificationStatus;
+    _sourceReference.text = destination.sourceReference;
+    _videoUrl.text = destination.videoUrl;
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _category.dispose();
     _location.dispose();
     _description.dispose();
     _history.dispose();
@@ -205,6 +257,8 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
     _facilities.dispose();
     _contact.dispose();
     _noSkBupati.dispose();
+    _sourceReference.dispose();
+    _videoUrl.dispose();
     super.dispose();
   }
 
@@ -213,7 +267,9 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
 
   String? _coordinate(String? value,
       {required double min, required double max}) {
-    final parsed = double.tryParse(value?.trim() ?? '');
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final parsed = double.tryParse(text);
     if (parsed == null || !parsed.isFinite || parsed < min || parsed > max) {
       return 'Masukkan koordinat antara $min dan $max.';
     }
@@ -228,6 +284,7 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
     int maxLines = 1,
     TextInputType? keyboardType,
     String? hintText,
+    ValueChanged<String>? onChanged,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -237,6 +294,7 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
         minLines: minLines,
         maxLines: maxLines,
         keyboardType: keyboardType,
+        onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
           hintText: hintText,
@@ -309,28 +367,64 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      _showError(
+          'Mohon periksa data yang belum lengkap di bagian atas formulir.');
+      return;
+    }
+    if (_verificationStatus == 'Terverifikasi' &&
+        _sourceReference.text.trim().isEmpty) {
+      _showError('Isi sumber / referensi sebelum memverifikasi destinasi.');
+      return;
+    }
+    if (_latitude.text.trim().isEmpty != _longitude.text.trim().isEmpty) {
+      _showError(
+          'Isi Latitude dan Longitude bersama-sama, atau kosongkan keduanya.');
+      return;
+    }
     final appState = context.read<AppState>();
     final existing = widget.destination;
+    var videoUrl = _videoUrl.text.trim();
+    if (videoUrl.isNotEmpty &&
+        !videoUrl.startsWith('http://') &&
+        !videoUrl.startsWith('https://')) {
+      videoUrl = 'https://$videoUrl';
+    }
+
+    final hasNewVideoUrl = videoUrl.isNotEmpty;
+    final shouldRemoveVideo =
+        _removeVideo && !hasNewVideoUrl && _videoBytes == null;
+
     final draft = Destination(
       id: existing?.id ?? 0,
       name: _name.text.trim(),
-      category: _category.text.trim(),
+      category: _selectedObjectType == 'ODCB'
+          ? 'Objek Diduga Cagar Budaya'
+          : _selectedCategory!,
+      heritageClass:
+          _selectedObjectType == 'ODCB' ? _selectedHeritageClass! : '',
+      designationStatus: _selectedObjectType == 'ODCB'
+          ? (_selectedHeritageDesignationStatus ?? '')
+          : (_selectedOpkDesignationStatus ?? ''),
       location: _location.text.trim(),
       description: _description.text.trim(),
       history: _history.text.trim(),
-      latitude: double.parse(_latitude.text.trim()),
-      longitude: double.parse(_longitude.text.trim()),
+      latitude: double.tryParse(_latitude.text.trim()),
+      longitude: double.tryParse(_longitude.text.trim()),
       imageUrl: existing?.imageUrl ?? '',
       imageAsset: existing?.imageAsset ?? '',
-      audioAsset: existing?.audioAsset ?? '',
-      videoUrl: existing?.videoUrl ?? '',
-      videoAsset: existing?.videoAsset ?? '',
+      audioAsset: '',
+      audioUrl: '',
+      videoUrl: videoUrl,
+      videoAsset: '',
       openingHours: _openingHours.text.trim(),
       ticketPrice: _ticketPrice.text.trim(),
       facilities: _facilities.text.trim(),
       contact: _contact.text.trim(),
       noSkBupati: _noSkBupati.text.trim(),
+      verificationStatus: _verificationStatus,
+      sourceReference: _sourceReference.text.trim(),
+      viewCount: existing?.viewCount ?? 0,
       practicalInfoUpdatedAt: DateTime.now().toUtc(),
     );
 
@@ -352,11 +446,11 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
           videoBytes: _videoBytes,
           videoFileName: _videoName,
           removeImage: _removeImage,
-          removeVideo: _removeVideo,
+          removeVideo: shouldRemoveVideo,
         );
       }
       if (mounted) Navigator.pop(context, true);
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) _showError('Gagal menyimpan destinasi: $error');
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -399,7 +493,7 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
                   : ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(icon, color: AppColors.green),
-                      title: Text(selectedName ?? 'Video terpilih'),
+                      title: Text(selectedName ?? 'Media terpilih'),
                     )
             else if (hasCurrent && !removed && title == 'Foto destinasi')
               DestinationImage(
@@ -446,8 +540,8 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
   Widget build(BuildContext context) {
     final destination = widget.destination;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_editing ? 'Edit destinasi' : 'Tambah destinasi'),
+      appBar: SiteNavigationHeader(
+        title: _editing ? 'Edit destinasi' : 'Tambah destinasi',
       ),
       body: Form(
         key: _formKey,
@@ -455,12 +549,136 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             _textField(_name, 'Nama destinasi', validator: _required),
-            _textField(
-              _category,
-              'Kategori',
-              validator: _required,
-              hintText: 'Alam: Gunung, Danau, Kawah, Laut, Air Terjun, Lubuk',
+            DropdownButtonFormField<String>(
+              initialValue: _selectedObjectType,
+              decoration: const InputDecoration(
+                labelText: 'Jenis objek budaya',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) => value == null ? 'Wajib diisi.' : null,
+              items: const [
+                DropdownMenuItem(
+                  value: 'ODCB',
+                  child: Text('Objek Diduga Cagar Budaya'),
+                ),
+                DropdownMenuItem(
+                  value: 'OPK',
+                  child: Text('Objek Pemajuan Kebudayaan'),
+                ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                        _selectedObjectType = value;
+                        _selectedCategory = null;
+                        if (value == 'ODCB') {
+                          _selectedOpkDesignationStatus = null;
+                        } else {
+                          _selectedHeritageClass = null;
+                          _selectedHeritageDesignationStatus = null;
+                        }
+                      }),
             ),
+            if (_selectedObjectType == 'ODCB') ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedHeritageClass,
+                decoration: const InputDecoration(
+                  labelText: 'Klasifikasi cagar budaya',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    _selectedObjectType == 'ODCB' && value == null
+                        ? 'Pilih klasifikasi.'
+                        : null,
+                items: [
+                  for (final classification in culturalHeritageClassifications)
+                    DropdownMenuItem(
+                      value: classification,
+                      child: Text(classification),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _selectedHeritageClass = value),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: culturalHeritageDesignationStatuses
+                        .contains(_selectedHeritageDesignationStatus)
+                    ? _selectedHeritageDesignationStatus
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Status penetapan cagar budaya',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    _selectedObjectType == 'ODCB' && value == null
+                        ? 'Pilih status penetapan cagar budaya.'
+                        : null,
+                items: [
+                  for (final status in culturalHeritageDesignationStatuses)
+                    DropdownMenuItem(
+                      value: status,
+                      child: Text(status),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(
+                          () => _selectedHeritageDesignationStatus = value,
+                        ),
+              ),
+            ],
+            if (_selectedObjectType == 'OPK') ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue:
+                    opkDestinationCategories.contains(_selectedCategory)
+                        ? _selectedCategory
+                        : null,
+                decoration: const InputDecoration(
+                  labelText: 'Kategori OPK',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    _selectedObjectType == 'OPK' && value == null
+                        ? 'Pilih kategori OPK.'
+                        : null,
+                items: [
+                  for (final category in opkDestinationCategories)
+                    DropdownMenuItem(
+                      value: category,
+                      child: Text(category),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _selectedCategory = value),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedOpkDesignationStatus,
+                decoration: const InputDecoration(
+                  labelText: 'Status penetapan OPK',
+                  helperText: 'Pilih OPK atau Ditetapkan WBTB.',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) =>
+                    value == null ? 'Pilih status penetapan OPK.' : null,
+                items: [
+                  for (final status in opkDesignationStatuses)
+                    DropdownMenuItem(
+                      value: status,
+                      child: Text(opkDesignationStatusLabel(status)),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) =>
+                        setState(() => _selectedOpkDesignationStatus = value),
+              ),
+            ],
             _textField(_location, 'Lokasi / kecamatan', validator: _required),
             _textField(
               _description,
@@ -506,6 +724,13 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
                 ),
               ],
             ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Koordinat tidak wajib. Jika diisi, isi Latitude dan Longitude.',
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
             _textField(_openingHours, 'Jam operasional'),
             _textField(_ticketPrice, 'Harga tiket'),
             _textField(
@@ -520,6 +745,52 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
               keyboardType: TextInputType.phone,
             ),
             _textField(_noSkBupati, 'No. SK Bupati'),
+            const SizedBox(height: 8),
+            Text(
+              'Verifikasi data budaya',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.green,
+                  ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Pastikan data sesuai sumber resmi sebelum memilih Terverifikasi.',
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _verificationStatus,
+              decoration: const InputDecoration(
+                labelText: 'Status verifikasi data',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'Perlu verifikasi',
+                  child: Text('Perlu verifikasi'),
+                ),
+                DropdownMenuItem(
+                  value: 'Terverifikasi',
+                  child: Text('Terverifikasi'),
+                ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => _verificationStatus = value);
+                      }
+                    },
+            ),
+            const SizedBox(height: 12),
+            _textField(
+              _sourceReference,
+              'Sumber / referensi',
+              minLines: 2,
+              maxLines: 5,
+              hintText: 'Tautan atau nomor dokumen resmi dan halaman terkait',
+            ),
             _mediaCard(
               title: 'Foto destinasi',
               currentUrl: destination?.imageUrl,
@@ -537,18 +808,36 @@ class _DestinationEditorScreenState extends State<DestinationEditorScreen> {
             ),
             _mediaCard(
               title: 'Video destinasi (MP4)',
-              currentUrl: destination?.videoUrl,
+              currentUrl: _videoUrl.text.trim().isNotEmpty
+                  ? _videoUrl.text.trim()
+                  : destination?.videoUrl,
               currentAsset: destination?.videoAsset,
               selectedBytes: _videoBytes,
               selectedName: _videoName,
-              removed: _removeVideo,
+              removed: _removeVideo &&
+                  _videoBytes == null &&
+                  _videoUrl.text.trim().isEmpty,
               icon: Icons.video_library_outlined,
               onPick: _pickVideo,
               onRemove: () => setState(() {
                 _videoBytes = null;
                 _videoName = null;
+                _videoUrl.clear();
                 _removeVideo = true;
               }),
+            ),
+            _textField(
+              _videoUrl,
+              'Atau link video (YouTube / URL eksternal)',
+              hintText: 'https://www.youtube.com/watch?v=...',
+              keyboardType: TextInputType.url,
+              onChanged: (val) {
+                setState(() {
+                  if (val.trim().isNotEmpty) {
+                    _removeVideo = false;
+                  }
+                });
+              },
             ),
             const SizedBox(height: 12),
             FilledButton.icon(

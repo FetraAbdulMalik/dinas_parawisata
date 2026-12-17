@@ -1,16 +1,15 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import '../models/cultural_record.dart';
 import '../models/destination.dart';
 import '../providers/app_state.dart';
 import '../theme.dart';
@@ -19,47 +18,50 @@ import '../utils/google_maps_route.dart';
 import '../widgets/copyright_footer.dart';
 import '../widgets/destination_image.dart';
 import '../widgets/destination_rating_section.dart';
+import '../widgets/site_navigation_header.dart';
+import 'cultural_modules_screen.dart';
 import 'login_screen.dart';
 
-/// Layar detail: video (bila ada), pemutar audio dari assets,
-/// dan suara otomatis (text-to-speech) sebagai cadangan bila file audio belum ada.
+/// Layar detail: video (bila ada), deskripsi dan cerita objek budaya.
 class DetailScreen extends StatefulWidget {
   final int initialIndex;
-  const DetailScreen({super.key, required this.initialIndex});
+  final CulturalRecord? culturalRecord;
+
+  const DetailScreen({
+    super.key,
+    required this.initialIndex,
+    this.culturalRecord,
+  });
 
   @override
   State<DetailScreen> createState() => _DetailScreenState();
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  final FlutterTts _tts = FlutterTts();
-  late final AudioPlayer _audio;
+  late final PageController _galleryController = PageController();
   final List<StreamSubscription<dynamic>> _subs = [];
   VideoPlayerController? _video;
+  YoutubePlayerController? _youtubePlayer;
+  WebViewController? _youtubeWebController;
 
   Set<String> _available = {};
   late int _index;
 
-  bool _hasAudio = false;
   bool _hasVideo = false;
-  bool _playing = false;
-  bool _audioStarted = false;
-  bool _ttsReady = false;
-  String? _ttsIssue;
-
-  // Mode file audio
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-
-  // Mode suara otomatis (TTS)
-  int _offset = 0; // posisi karakter awal segmen yang sedang dibacakan
-  int _pos = 0; // posisi karakter absolut saat ini
+  CulturalRecord? _culturalRecord;
+  int _galleryIndex = 0;
+  String? _preparedVideoUrl;
 
   @override
   void initState() {
     super.initState();
-    _audio = context.read<AudioPlayer>();
     _index = widget.initialIndex;
+    _culturalRecord = widget.culturalRecord ??
+        culturalRecordForDestination(
+          _dest,
+          context.read<AppState>().culturalRecords,
+        );
+    unawaited(context.read<AppState>().recordDestinationView(_dest.id));
     _init();
   }
 
@@ -71,71 +73,6 @@ class _DetailScreenState extends State<DetailScreen> {
       _available = {};
     }
 
-    _tts.setProgressHandler((text, start, end, word) {
-      if (!mounted) return;
-      setState(() => _pos = _offset + end);
-    });
-    _tts.setCompletionHandler(() {
-      if (!mounted) return;
-      setState(() {
-        _playing = false;
-        _pos = 0;
-        _offset = 0;
-      });
-    });
-    _tts.setErrorHandler((error) {
-      _setTtsIssue('Suara otomatis gagal: $error');
-    });
-
-    try {
-      final languageAvailable = await _tts.isLanguageAvailable('id-ID');
-      if (languageAvailable != true) {
-        _setTtsIssue(
-          'Bahasa Indonesia belum tersedia di Text-to-speech perangkat. '
-          'Pasang data suara Bahasa Indonesia di Pengaturan Android.',
-        );
-      } else {
-        final languageSet = await _tts.setLanguage('id-ID');
-        if (languageSet == 1) {
-          await _tts.setSpeechRate(0.45);
-          await _tts.setVolume(1.0);
-          _ttsReady = true;
-        } else {
-          _setTtsIssue(
-            'Text-to-speech perangkat tidak dapat memilih suara Bahasa Indonesia.',
-          );
-        }
-      }
-    } catch (error) {
-      _setTtsIssue(
-        'Text-to-speech perangkat tidak dapat dijalankan. '
-        'Periksa mesin Text-to-speech di Pengaturan Android. ($error)',
-      );
-    }
-
-    _subs.add(_audio.positionStream.listen((p) {
-      if (mounted) setState(() => _position = p);
-    }));
-    _subs.add(_audio.durationStream.listen((d) {
-      if (mounted && d != null) setState(() => _duration = d);
-    }));
-    _subs.add(_audio.playerStateStream.listen((state) {
-      if (!mounted) return;
-      setState(() {
-        _playing = state.playing;
-        if (state.processingState == ProcessingState.completed) {
-          _audioStarted = false;
-          _position = Duration.zero;
-        }
-      });
-    }));
-    _subs.add(_audio.errorStream.listen((error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Audio gagal diputar: $error')),
-      );
-    }));
-
     if (mounted) await _prepare();
   }
 
@@ -144,302 +81,131 @@ class _DetailScreenState extends State<DetailScreen> {
     for (final s in _subs) {
       s.cancel();
     }
+    _galleryController.dispose();
     _video?.dispose();
+    unawaited(_youtubePlayer?.close());
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final d = _dest;
+    if (_preparedVideoUrl != null && _preparedVideoUrl != d.videoUrl) {
+      _prepare();
+    }
   }
 
   List<Destination> get _all => context.read<AppState>().allDestinations;
   Destination get _dest => _all[_index];
-  String get _text => [
-        _dest.description.trim(),
-        _dest.history.trim(),
-      ].where((text) => text.isNotEmpty).join('\n\n');
 
-  void _setTtsIssue(String issue) {
-    _ttsReady = false;
-    _ttsIssue = issue;
-    if (mounted) setState(() {});
+  String? _youtubeVideoId(String url) {
+    final clean = url.trim();
+    if (clean.isEmpty) return null;
+    final regExp = RegExp(
+      r'(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})',
+      caseSensitive: false,
+    );
+    final match = regExp.firstMatch(clean);
+    if (match != null && match.groupCount >= 1) {
+      return match.group(1);
+    }
+    return null;
   }
 
-  void _showTtsIssue() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(
-          _ttsIssue ??
-              'Suara otomatis tidak dapat diputar. '
-                  'Periksa pengaturan Text-to-speech Android.',
-        ),
-        duration: const Duration(seconds: 6),
-      ));
-  }
+  Future<void> _editCulturalInfo(CulturalRecord record) async {
+    final module = CulturalModule.fromId(record.moduleId);
+    if (module == null) return;
 
-  Future<void> _editPracticalInfo(Destination destination) async {
-    final openingHoursController =
-        TextEditingController(text: destination.openingHours);
-    final ticketPriceController =
-        TextEditingController(text: destination.ticketPrice);
-    final facilitiesController =
-        TextEditingController(text: destination.facilities);
-    final contactController = TextEditingController(text: destination.contact);
-    final noSkBupatiController =
-        TextEditingController(text: destination.noSkBupati);
-
-    try {
-      final result = await showDialog<
-          ({
-            String openingHours,
-            String ticketPrice,
-            String facilities,
-            String contact,
-            String noSkBupati
-          })>(
-        context: context,
-        animationStyle: appDialogAnimationStyle,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Edit informasi praktis'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: openingHoursController,
-                  decoration: const InputDecoration(
-                    labelText: 'Jam operasional',
-                    hintText: 'Contoh: Setiap hari, 08.00–16.00',
-                  ),
-                ),
-                TextField(
-                  controller: ticketPriceController,
-                  decoration: const InputDecoration(
-                    labelText: 'Harga tiket',
-                    hintText: 'Contoh: Gratis atau Rp10.000',
-                  ),
-                ),
-                TextField(
-                  controller: facilitiesController,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Fasilitas',
-                    hintText: 'Pisahkan setiap fasilitas dengan baris baru',
-                  ),
-                ),
-                TextField(
-                  controller: contactController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Kontak pengelola',
-                    hintText: 'Nomor telepon atau informasi kontak',
-                  ),
-                ),
-                TextField(
-                  controller: noSkBupatiController,
-                  decoration: const InputDecoration(
-                    labelText: 'No. SK Bupati',
-                    hintText: 'Nomor surat keputusan Bupati',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Kosongkan informasi yang belum terverifikasi. '
-                  'Tanggal pembaruan akan diisi otomatis.',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-              ],
-            ),
+    if (record.id > 0) {
+      final updated = await Navigator.of(context).push<CulturalRecord>(
+        MaterialPageRoute(
+          builder: (_) => CulturalRecordEditorScreen(
+            module: module,
+            record: record,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                (
-                  openingHours: openingHoursController.text,
-                  ticketPrice: ticketPriceController.text,
-                  facilities: facilitiesController.text,
-                  contact: contactController.text,
-                  noSkBupati: noSkBupatiController.text,
-                ),
-              ),
-              child: const Text('Simpan'),
-            ),
-          ],
         ),
       );
-      if (result == null || !mounted) return;
-
-      try {
-        await context.read<AppState>().updateDestinationPracticalInfo(
-              destinationId: destination.id,
-              openingHours: result.openingHours,
-              ticketPrice: result.ticketPrice,
-              facilities: result.facilities,
-              contact: result.contact,
-              noSkBupati: result.noSkBupati,
-            );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Informasi praktis berhasil disimpan.')),
-        );
-      } on Exception catch (error) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan informasi: $error')),
-        );
+      if (updated != null && mounted) {
+        setState(() => _culturalRecord = updated);
       }
-    } finally {
-      openingHoursController.dispose();
-      ticketPriceController.dispose();
-      facilitiesController.dispose();
-      contactController.dispose();
-      noSkBupatiController.dispose();
+      return;
     }
-  }
 
-  Widget _practicalInfoItem(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: AppColors.green),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style:
-                        const TextStyle(fontSize: 12, color: AppColors.muted)),
-                const SizedBox(height: 2),
-                Text(
-                  value.trim().isEmpty ? 'Belum tersedia' : value.trim(),
-                  style: const TextStyle(fontSize: 14, height: 1.4),
-                ),
-              ],
-            ),
-          ),
-        ],
+    final updated = await Navigator.of(context).push<CulturalRecord>(
+      MaterialPageRoute(
+        builder: (_) => CulturalRecordEditorScreen(
+          module: module,
+          initialRecord: record,
+        ),
       ),
     );
-  }
-
-  String _formatPracticalInfoDate(DateTime? date) {
-    if (date == null) return 'Belum diperbarui';
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-    final local = date.toLocal();
-    return '${local.day} ${months[local.month - 1]} ${local.year}';
-  }
-
-  Widget _practicalInfoSection(Destination destination, bool isAdmin) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: softShadow(),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Informasi Praktis',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
-              if (isAdmin)
-                TextButton.icon(
-                  onPressed: () => _editPracticalInfo(destination),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Edit'),
-                ),
-            ],
-          ),
-          _practicalInfoItem(
-            Icons.schedule,
-            'Jam operasional',
-            destination.openingHours,
-          ),
-          _practicalInfoItem(
-            Icons.confirmation_num_outlined,
-            'Harga tiket',
-            destination.ticketPrice,
-          ),
-          _practicalInfoItem(
-            Icons.miscellaneous_services_outlined,
-            'Fasilitas',
-            destination.facilities,
-          ),
-          _practicalInfoItem(
-            Icons.phone_outlined,
-            'Kontak pengelola',
-            destination.contact,
-          ),
-          _practicalInfoItem(
-            Icons.description_outlined,
-            'No. SK Bupati',
-            destination.noSkBupati,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Terakhir diperbarui: '
-            '${_formatPracticalInfoDate(destination.practicalInfoUpdatedAt)}',
-            style: const TextStyle(fontSize: 11, color: AppColors.muted),
-          ),
-        ],
-      ),
-    );
+    if (updated != null && mounted) {
+      setState(() => _culturalRecord = updated);
+    }
   }
 
   /// Siapkan audio/video untuk destinasi yang sedang tampil.
   Future<void> _prepare() async {
     final d = _dest;
-    final sequence = _audio.sequence;
-    final currentTag = sequence.isEmpty ? null : sequence.first.tag;
-    final keepAudio = _available.contains(d.audioAsset) &&
-        currentTag is MediaItem &&
-        currentTag.id == d.id.toString() &&
-        _audio.processingState != ProcessingState.completed;
-    await _tts.stop();
-    if (!keepAudio) await _audio.stop();
-    _video?.dispose();
+    _preparedVideoUrl = d.videoUrl;
+    final isYoutubeVideo = _youtubeVideoId(d.videoUrl) != null;
+    await _video?.dispose();
     _video = null;
+    final previousYoutubePlayer = _youtubePlayer;
+    _youtubePlayer = null;
+    _youtubeWebController = null;
+    if (previousYoutubePlayer != null) {
+      unawaited(previousYoutubePlayer.close());
+    }
     setState(() {
-      _hasAudio = _available.contains(d.audioAsset);
-      _hasVideo = d.videoUrl.isNotEmpty || _available.contains(d.videoAsset);
-      _playing = keepAudio && _audio.playing;
-      _audioStarted = keepAudio;
-      _position = keepAudio ? _audio.position : Duration.zero;
-      _duration = keepAudio ? _audio.duration ?? Duration.zero : Duration.zero;
-      _pos = 0;
-      _offset = 0;
+      _hasVideo =
+          d.videoUrl.trim().isNotEmpty || _available.contains(d.videoAsset);
     });
 
     if (_hasVideo) {
-      final c = d.videoUrl.isNotEmpty
-          ? VideoPlayerController.networkUrl(Uri.parse(d.videoUrl))
+      final youtubeId = _youtubeVideoId(d.videoUrl);
+      if (youtubeId != null) {
+        if (kIsWeb) {
+          final controller = WebViewController();
+          _youtubeWebController = controller;
+          try {
+            await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+            await controller.setBackgroundColor(Colors.black);
+            await controller.loadRequest(
+              Uri.https('www.youtube.com', '/embed/$youtubeId', {
+                'playsinline': '1',
+                'origin': Uri.base.origin,
+              }),
+            );
+          } on Exception catch (error) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Video YouTube gagal dimuat: $error')),
+              );
+            }
+          }
+          if (!mounted || _youtubeWebController != controller) return;
+        } else {
+          _youtubePlayer = YoutubePlayerController.fromVideoId(
+            videoId: youtubeId,
+            params: const YoutubePlayerParams(
+              showControls: true,
+              showFullscreenButton: true,
+              interfaceLanguage: 'id',
+            ),
+          );
+        }
+        if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
+
+      final trimmedVideoUrl = d.videoUrl.trim();
+      final videoUri = Uri.tryParse(trimmedVideoUrl);
+      final c = trimmedVideoUrl.isNotEmpty && videoUri != null
+          ? VideoPlayerController.networkUrl(videoUri)
           : VideoPlayerController.asset(d.videoAsset);
       _video = c;
       try {
@@ -489,104 +255,12 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  // ---------- Kontrol audio ----------
-  Future<void> _speakFrom(int start) async {
-    final text = _text;
-    final s = start.clamp(0, text.length);
-    if (s >= text.length) return;
-    _offset = s;
-    final result = await _tts.speak(text.substring(s), focus: true);
-    if (result != true && result != 1) {
-      throw StateError('Mesin Text-to-speech menolak permintaan bicara.');
-    }
-  }
-
-  Future<void> _togglePlay() async {
-    if (_hasAudio) {
-      if (_playing) {
-        await _audio.pause();
-      } else if (!_audioStarted) {
-        await _video?.pause();
-        await _audio.setAudioSource(
-          AudioSource.asset(
-            _dest.audioAsset,
-            tag: MediaItem(
-              id: _dest.id.toString(),
-              album: 'Guriang Garut',
-              title: _dest.name,
-            ),
-          ),
-        );
-        _audioStarted = true;
-        unawaited(_audio.play());
-      } else {
-        await _video?.pause();
-        unawaited(_audio.play());
-      }
-      return;
-    }
-    // Cadangan: suara otomatis
-    if (!_ttsReady) {
-      _showTtsIssue();
-      return;
-    }
-    if (_playing) {
-      await _tts.stop();
-      setState(() {
-        _offset = _pos;
-        _playing = false;
-      });
-    } else {
-      await _video?.pause();
-      setState(() => _playing = true);
-      try {
-        await _speakFrom(_pos);
-      } catch (error) {
-        if (!mounted) return;
-        setState(() => _playing = false);
-        _setTtsIssue('Suara otomatis gagal diputar. ($error)');
-        _showTtsIssue();
-      }
-    }
-  }
-
-  Future<void> _pauseNarration() async {
-    if (_hasAudio) {
-      await _audio.pause();
-    } else if (_playing) {
-      await _tts.stop();
-      setState(() {
-        _offset = _pos;
-        _playing = false;
-      });
-    }
-  }
-
-  Future<void> _seek(double value) async {
-    final target = value.toInt();
-    if (_hasAudio) {
-      if (_audioStarted) await _audio.seek(Duration(milliseconds: target));
-      return;
-    }
-    if (_playing) {
-      await _tts.stop();
-      setState(() => _pos = target);
-      await _speakFrom(target);
-    } else {
-      setState(() {
-        _pos = target;
-        _offset = target;
-      });
-    }
-  }
-
   Future<void> _toggleVideo() async {
     final c = _video;
     if (c == null) return;
     if (c.value.isPlaying) {
       await c.pause();
     } else {
-      await _pauseNarration();
       await c.play();
     }
   }
@@ -599,16 +273,6 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   // ---------- Tampilan ----------
-  String _fmtDuration(Duration d) {
-    final m = d.inMinutes;
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
-  String _fmtChars(int chars) {
-    final seconds = (chars / 14).round(); // perkiraan kecepatan baca
-    return _fmtDuration(Duration(seconds: seconds));
-  }
 
   Widget _textSection(String title, String text) {
     return Container(
@@ -637,6 +301,181 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 
+  Widget _verificationSection(
+    Destination destination, {
+    CulturalRecord? record,
+  }) {
+    final recordStatus = record?.details['verification_status']?.trim();
+    final verificationStatus = recordStatus == null || recordStatus.isEmpty
+        ? destination.verificationStatus
+        : recordStatus;
+    final recordSource = record?.details['source_reference']?.trim();
+    final sourceReference = recordSource == null || recordSource.isEmpty
+        ? destination.sourceReference
+        : recordSource;
+    final verified = verificationStatus == 'Terverifikasi';
+    if (verified) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: verified ? const Color(0xFFE8F5E9) : const Color(0xFFFFF4D6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: verified ? const Color(0xFF9CC9A2) : const Color(0xFFE7C96B),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                verified ? Icons.verified_outlined : Icons.info_outline,
+                color:
+                    verified ? Colors.green.shade800 : const Color(0xFF805B00),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Status verifikasi: ${verificationStatus}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: verified
+                        ? Colors.green.shade800
+                        : const Color(0xFF805B00),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (sourceReference.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Sumber / referensi',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(sourceReference),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _culturalRecordSection(CulturalRecord record,
+      {required bool isAdmin}) {
+    final module = CulturalModule.fromId(record.moduleId);
+    if (module == null) return const SizedBox.shrink();
+    final details = module.fields
+        .where((field) =>
+            !(record.moduleId == 'cultural_heritage' &&
+                field.key == 'history') &&
+            (record.details[field.key] ?? '').trim().isNotEmpty)
+        .toList();
+    final needsVerification =
+        record.details['verification_status'] == 'Perlu verifikasi';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFDDE3EA)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Informasi ${module.title}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (isAdmin)
+                TextButton.icon(
+                  onPressed: () => _editCulturalInfo(record),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text('Edit informasi'),
+                ),
+            ],
+          ),
+          if (needsVerification) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: Color(0xFF805B00),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Entri ini belum diverifikasi. Periksa sumber dan inventaris resmi sebelum menggunakannya sebagai data faktual.',
+                    style: TextStyle(
+                      color: Color(0xFF805B00),
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (record.description.trim().isNotEmpty &&
+              record.description.trim() != _dest.description.trim()) ...[
+            const SizedBox(height: 12),
+            _culturalValue('Catatan katalog', record.description),
+          ],
+          for (final field in details)
+            _culturalValue(
+              field.label,
+              isTranslatableCulturalField(field.key)
+                  ? record.details[field.key]!
+                  : record.details[field.key]!,
+            ),
+          if (record.moduleId != 'cultural_heritage')
+            _culturalValue(
+              'Status penetapan OPK',
+              opkDesignationStatusLabel(
+                (record.details['designation_status'] ?? '').trim(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _culturalValue(String label, String value) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              value,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+          ],
+        ),
+      );
+
   bool _requireLogin() {
     final appState = context.read<AppState>();
     if (appState.user != null) return true;
@@ -659,6 +498,12 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Future<void> _showLocation() async {
+    if (_dest.latitude == null || _dest.longitude == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Koordinat lokasi belum tersedia.')),
+      );
+      return;
+    }
     if (!_requireLogin()) return;
     if (!mounted) return;
     final d = _dest;
@@ -682,24 +527,34 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  Future<void> _toggleFavorite() async {
-    if (!_requireLogin()) return;
-    if (!mounted) return;
-    final destination = _dest;
-    final isFavorite =
-        context.read<AppState>().favoriteIds.contains(destination.id);
-    final confirmed = await showConfirmationDialog(
-      context: context,
-      title: isFavorite ? 'Hapus dari favorit?' : 'Tambah ke favorit?',
-      message: isFavorite
-          ? 'Hapus ${destination.name} dari daftar favorit?'
-          : 'Tambahkan ${destination.name} ke daftar favorit?',
-    );
-    if (!confirmed || !mounted) return;
-    await context.read<AppState>().toggleFavorite(destination.id);
-  }
-
   Widget _media(Destination d) {
+    final youtubeId = _youtubeVideoId(d.videoUrl);
+    if (youtubeId != null) {
+      if (kIsWeb) {
+        final controller = _youtubeWebController;
+        return controller == null
+            ? const SizedBox(
+                height: 201,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: _PersistentWebView(controller: controller),
+              );
+      }
+      final controller = _youtubePlayer;
+      return controller == null
+          ? const SizedBox(
+              height: 201,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          : YoutubePlayer(
+              controller: controller,
+              aspectRatio: 16 / 9,
+              keepAlive: true,
+            );
+    }
+
     final c = _video;
     if (_hasVideo && c != null && c.value.isInitialized) {
       return Column(
@@ -739,6 +594,62 @@ class _DetailScreenState extends State<DetailScreen> {
         ],
       );
     }
+    final gallery = _culturalRecord?.imageUrls ?? const <String>[];
+    if (gallery.isNotEmpty) {
+      return Column(
+        children: [
+          SizedBox(
+            height: 201,
+            child: PageView.builder(
+              controller: _galleryController,
+              itemCount: gallery.length,
+              onPageChanged: (index) => setState(() => _galleryIndex = index),
+              itemBuilder: (context, index) => DestinationImage(
+                url: gallery[index],
+                fallbackAsset: d.imageAsset,
+                height: 201,
+                width: double.infinity,
+                radius: 4,
+              ),
+            ),
+          ),
+          if (gallery.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < gallery.length; index++)
+                    Semantics(
+                      button: true,
+                      label: 'Tampilkan foto ${index + 1}',
+                      child: InkWell(
+                        onTap: () => _galleryController.animateToPage(
+                          index,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: index == _galleryIndex ? 18 : 7,
+                          height: 7,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            color: index == _galleryIndex
+                                ? AppColors.green
+                                : const Color(0xFFB8C4B3),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     return Hero(
       tag: 'destination-image-${d.id}',
       child: DestinationImage(
@@ -755,38 +666,21 @@ class _DetailScreenState extends State<DetailScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final d = _dest;
-    final fav = state.favoriteIds.contains(d.id);
-
-    final double max = _hasAudio
-        ? math.max(_duration.inMilliseconds, 1).toDouble()
-        : math.max(_text.length, 1).toDouble();
-    final double value =
-        (_hasAudio ? _position.inMilliseconds.toDouble() : _pos.toDouble())
-            .clamp(0.0, max)
-            .toDouble();
-    final String leftLabel =
-        _hasAudio ? _fmtDuration(_position) : _fmtChars(_pos);
-    final String rightLabel = _hasAudio
-        ? '-${_fmtDuration(_duration - _position)}'
-        : '-${_fmtChars(_text.length - _pos)}';
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        title: Text(d.name,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-      ),
+      appBar: SiteNavigationHeader(title: d.name),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(21, 20, 21, 24),
         children: [
           _media(d),
+          _verificationSection(d, record: _culturalRecord),
           const SizedBox(height: 4),
           Row(
             children: [
               GestureDetector(
                 onTap: _showLocation,
-                child: const Row(
-                  children: [
+                child: Row(
+                  children: const [
                     Icon(Icons.location_on, size: 22),
                     SizedBox(width: 2),
                     Text('lihat lokasi',
@@ -796,98 +690,57 @@ class _DetailScreenState extends State<DetailScreen> {
                 ),
               ),
               const Spacer(),
-              IconButton(
-                icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
-                    size: 32, color: fav ? AppColors.green : Colors.black),
-                onPressed: _toggleFavorite,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.visibility_outlined, size: 22),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${d.viewCount}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          Slider(
-            value: value,
-            min: 0,
-            max: max,
-            activeColor: Colors.black,
-            inactiveColor: Colors.black26,
-            onChanged: (v) => setState(() {
-              if (_hasAudio) {
-                if (_audioStarted) {
-                  _position = Duration(milliseconds: v.toInt());
-                }
-              } else {
-                _pos = v.toInt();
-              }
-            }),
-            onChangeEnd: _seek,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(leftLabel, style: const TextStyle(fontSize: 11)),
-                Text(rightLabel, style: const TextStyle(fontSize: 11)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                iconSize: 36,
-                icon: const Icon(Icons.skip_previous),
-                onPressed: () => _move(-1),
-              ),
-              const SizedBox(width: 24),
-              GestureDetector(
-                onTap: _togglePlay,
-                child: Container(
-                  width: 67,
-                  height: 67,
-                  decoration: const BoxDecoration(
-                      color: Colors.black, shape: BoxShape.circle),
-                  child: Icon(_playing ? Icons.pause : Icons.play_arrow,
-                      color: Colors.white, size: 36),
-                ),
-              ),
-              const SizedBox(width: 24),
-              IconButton(
-                iconSize: 36,
-                icon: const Icon(Icons.skip_next),
-                onPressed: () => _move(1),
-              ),
-            ],
-          ),
-          if (!_hasAudio)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Center(
-                child: Text(
-                  'Suara otomatis (file audio belum ditambahkan)',
-                  style: TextStyle(fontSize: 10, color: AppColors.muted),
-                ),
-              ),
-            ),
-          if (!_hasAudio && _ttsIssue != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                _ttsIssue!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: Colors.red),
-              ),
-            ),
           const SizedBox(height: 20),
           if (d.description.trim().isNotEmpty)
             _textSection('Deskripsi', d.description),
           if (d.history.trim().isNotEmpty)
             _textSection('Cerita / Sejarah', d.history),
-          _practicalInfoSection(d, state.isContentAdmin),
+          if (_culturalRecord case final record?)
+            _culturalRecordSection(record, isAdmin: state.isContentAdmin),
           DestinationRatingSection(destination: d),
           const CopyrightFooter(),
         ],
       ),
+    );
+  }
+}
+
+class _PersistentWebView extends StatefulWidget {
+  const _PersistentWebView({required this.controller});
+
+  final WebViewController controller;
+
+  @override
+  State<_PersistentWebView> createState() => _PersistentWebViewState();
+}
+
+class _PersistentWebViewState extends State<_PersistentWebView>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: WebViewWidget(controller: widget.controller),
     );
   }
 }

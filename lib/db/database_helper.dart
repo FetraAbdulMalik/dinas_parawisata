@@ -7,6 +7,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/app_user.dart';
+import '../models/cultural_record.dart';
 import '../models/destination.dart';
 import '../utils/destination_image_assets.dart';
 
@@ -23,7 +24,7 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'guriang_garut.db');
     return openDatabase(
       path,
-      version: 17,
+      version: 27,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
       onUpgrade: (db, oldVersion, newVersion) async {
@@ -32,19 +33,6 @@ class DatabaseHelper {
               .execute('ALTER TABLE destinations ADD COLUMN audio_asset TEXT');
           await db
               .execute('ALTER TABLE destinations ADD COLUMN video_asset TEXT');
-          final rows = await db.query('destinations', columns: ['id', 'name']);
-          for (final r in rows) {
-            final slug = _slug(r['name'] as String);
-            await db.update(
-              'destinations',
-              {
-                'audio_asset': 'assets/audio/$slug.mp3',
-                'video_asset': 'assets/video/$slug.mp4',
-              },
-              where: 'id = ?',
-              whereArgs: [r['id']],
-            );
-          }
         }
         if (oldVersion < 3) {
           await _syncStoryAssets(db);
@@ -122,6 +110,61 @@ class DatabaseHelper {
             WHERE category = 'Alam'
           ''');
         }
+        if (oldVersion < 18) {
+          await db.delete(
+            'destinations',
+            where: 'lower(trim(category)) IN '
+                '(${List.filled(natureDestinationCategories.length, '?').join(', ')})',
+            whereArgs: natureDestinationCategories.toList(),
+          );
+        }
+        if (oldVersion < 19) {
+          await _createCulturalRecordsTable(db);
+        }
+        if (oldVersion < 20) {
+          await db.execute(
+            "ALTER TABLE destinations ADD COLUMN verification_status TEXT "
+            "NOT NULL DEFAULT 'Perlu verifikasi'",
+          );
+          await db.execute(
+            "ALTER TABLE destinations ADD COLUMN source_reference TEXT "
+            "NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 22) {
+          await db.execute(
+            "ALTER TABLE destinations ADD COLUMN heritage_class TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 23) {
+          await db.execute(
+            "ALTER TABLE destinations ADD COLUMN designation_status TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 24) {
+          await db.execute(
+            "ALTER TABLE destinations ADD COLUMN audio_url TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 25) {
+          await db.delete(
+            'destinations',
+            where: 'lower(trim(category)) IN '
+                '(${List.filled(natureDestinationCategories.length, '?').join(', ')})',
+            whereArgs: natureDestinationCategories.toList(),
+          );
+        }
+        if (oldVersion < 26) {
+          await _deleteNatureDestinations(db);
+        }
+        if (oldVersion < 27) {
+          await db.update(
+            'destinations',
+            {'video_url': 'https://www.youtube.com/watch?v=XTQGlKJFQTs'},
+            where: 'name = ?',
+            whereArgs: ['Badeng'],
+          );
+        }
       },
     );
   }
@@ -150,6 +193,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         category TEXT NOT NULL,
+        heritage_class TEXT NOT NULL DEFAULT '',
+        designation_status TEXT NOT NULL DEFAULT '',
         location TEXT NOT NULL,
         description TEXT NOT NULL,
         history TEXT,
@@ -157,6 +202,7 @@ class DatabaseHelper {
         longitude REAL NOT NULL,
         image_url TEXT,
         image_asset TEXT,
+        audio_url TEXT NOT NULL DEFAULT '',
         audio_asset TEXT,
         video_asset TEXT,
         video_url TEXT,
@@ -165,6 +211,8 @@ class DatabaseHelper {
         facilities TEXT,
         contact TEXT,
         no_sk_bupati TEXT NOT NULL DEFAULT '',
+        verification_status TEXT NOT NULL DEFAULT 'Perlu verifikasi',
+        source_reference TEXT NOT NULL DEFAULT '',
         practical_info_updated_at TEXT
       )
     ''');
@@ -177,11 +225,27 @@ class DatabaseHelper {
         FOREIGN KEY (destination_id) REFERENCES destinations (id) ON DELETE CASCADE
       )
     ''');
+    await _createCulturalRecordsTable(db);
     await _seed(db);
     await _seedIntangibleHeritage(db);
     await _syncStoryAssets(db);
     await _syncDestinationImageAssets(db);
   }
+
+  Future<void> _createCulturalRecordsTable(Database db) => db.execute('''
+    CREATE TABLE cultural_records (
+      id INTEGER PRIMARY KEY,
+      module_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      location TEXT NOT NULL DEFAULT '',
+      latitude REAL,
+      longitude REAL,
+      image_urls_json TEXT NOT NULL DEFAULT '[]',
+      details_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT
+    )
+  ''');
 
   Future<void> _syncDestinationImageAssets(Database db) async {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
@@ -278,54 +342,6 @@ class DatabaseHelper {
         'longitude': 107.9182992265749,
       },
       {
-        'name': 'Situ Cangkuang',
-        'category': 'Danau',
-        'location': 'Leles, Garut',
-        'image_asset': 'assets/images/situ_cangkuang.jpg',
-        'description':
-            'Danau yang tenang dengan pemandangan perbukitan di sekelilingnya. Pengunjung dapat berkeliling dengan rakit dan menikmati suasana pedesaan Sunda.',
-        'history':
-            'Situ Cangkuang menjadi bagian dari kawasan cagar budaya bersama Candi Cangkuang dan Kampung Pulo.',
-        'latitude': -7.105450788232365,
-        'longitude': 107.9214014057605,
-      },
-      {
-        'name': 'Kawah Talaga Bodas',
-        'category': 'Kawah',
-        'location': 'Wanaraja, Garut',
-        'image_asset': 'assets/images/talaga_bodas.jpg',
-        'description':
-            'Kawah gunung berapi dengan danau berwarna putih kehijauan. Uap belerang dan pemandangan pegunungannya menjadikan tempat ini favorit untuk berfoto.',
-        'history':
-            'Talaga Bodas merupakan kawah dari gunung api yang masih menunjukkan aktivitas panas bumi, sehingga pengunjung perlu mengikuti arahan petugas.',
-        'latitude': -7.210427606848121,
-        'longitude': 108.06521220797536,
-      },
-      {
-        'name': 'Gunung Papandayan',
-        'category': 'Gunung',
-        'location': 'Cisurupan, Garut',
-        'image_asset': 'assets/images/gunung_papandayan.jpg',
-        'description':
-            'Gunung dengan kawah belerang aktif, hutan mati, dan padang edelweis. Jalur pendakiannya relatif ramah untuk pemula.',
-        'history':
-            'Papandayan pernah mengalami letusan besar pada tahun 1772 yang mengubah bentuk lereng dan kawahnya.',
-        'latitude': -7.318686547827731,
-        'longitude': 107.7309635000461,
-      },
-      {
-        'name': 'Situ Bagendit',
-        'category': 'Danau',
-        'image_asset': 'assets/images/situ_bangendit.jpg',
-        'location': 'Banyuresmi, Garut',
-        'description':
-            'Danau luas dengan taman dan area bermain keluarga. Pengunjung dapat menaiki perahu dan menikmati kuliner di sekitarnya.',
-        'history':
-            'Situ Bagendit dikenal lewat legenda rakyat Sunda tentang Nyi Endit yang menjadi asal-usul danau ini.',
-        'latitude': -7.16079045488683,
-        'longitude': 107.94142101721326,
-      },
-      {
         'name': 'Kampung Pulo',
         'category': 'Cagar Budaya',
         'location': 'Leles, Garut',
@@ -337,36 +353,9 @@ class DatabaseHelper {
         'latitude': -7.1030359595169825,
         'longitude': 107.91812910325642,
       },
-      {
-        'name': 'Pemandian Air Panas Cipanas',
-        'category': 'Alam',
-        'location': 'Tarogong Kaler, Garut',
-        'description':
-            'Kawasan pemandian air panas alami dari kaki Gunung Guntur yang terkenal sebagai tempat bersantai sejak masa kolonial.',
-        'history':
-            'Sumber air panas Cipanas telah dimanfaatkan sebagai tempat peristirahatan sejak zaman Hindia Belanda.',
-        'latitude': -7.181298380110905,
-        'longitude': 107.87672405325715,
-      },
-      {
-        'name': 'Pantai Santolo',
-        'category': 'Laut',
-        'location': 'Cikelet, Garut',
-        'image_asset': 'assets/images/pantai_santolo.jpeg',
-        'description':
-            'Pantai selatan Garut dengan pasir lembut, ombak besar, dan deretan warung ikan bakar. Cocok untuk menikmati matahari terbenam.',
-        'history':
-            'Santolo juga dikenal sebagai kampung nelayan dengan pelabuhan kecil yang ramai pada pagi hari.',
-        'latitude': -7.6511427,
-        'longitude': 107.6757856,
-      },
     ];
     final batch = db.batch();
     for (final row in data) {
-      // Nama file mengikuti nama destinasi, mis. assets/audio/candi_cangkuang.mp3
-      final slug = _slug(row['name'] as String);
-      row['audio_asset'] = 'assets/audio/$slug.mp3';
-      row['video_asset'] = 'assets/video/$slug.mp4';
       row['video_url'] = '';
       batch.insert('destinations', row);
     }
@@ -410,6 +399,7 @@ class DatabaseHelper {
             'Kesenian Badeng diwariskan secara turun-temurun di wilayah Sanding, Malangbong. Pementasan dan kelompok seni setempat berperan dalam menjaga keberlanjutan tradisi ini.',
         'latitude': -7.088133643492038,
         'longitude': 108.06296099928333,
+        'video_url': 'https://www.youtube.com/watch?v=XTQGlKJFQTs',
       },
     ];
 
@@ -423,23 +413,14 @@ class DatabaseHelper {
       );
       if (existing.isNotEmpty) continue;
 
-      final slug = _slug(row['name'] as String);
-      row['audio_asset'] = 'assets/audio/$slug.mp3';
-      row['video_asset'] = 'assets/video/$slug.mp4';
       await db.insert('destinations', row);
     }
   }
 
   // ---------- Destinasi ----------
   static const Map<String, (double, double)> activeCoordinates = {
-    'Gunung Papandayan': (-7.318686547827731, 107.7309635000461),
     'Candi Cangkuang': (-7.10286040248776, 107.9182992265749),
-    'Situ Cangkuang': (-7.105450788232365, 107.9214014057605),
     'Kampung Pulo': (-7.1030359595169825, 107.91812910325642),
-    'Pantai Santolo': (-7.660882685878713, 107.68492656654034),
-    'Kawah Talaga Bodas': (-7.210427606848121, 108.06521220797536),
-    'Situ Bagendit': (-7.16079045488683, 107.94142101721326),
-    'Pemandian Air Panas Cipanas': (-7.181298380110905, 107.87672405325715),
     'Lais': (-7.098201366335401, 107.98433183899857),
     'Badeng': (-7.088133643492038, 108.06296099928333),
     'Surak Ibra': (-7.172884647723464, 107.98143637352516),
@@ -458,19 +439,34 @@ class DatabaseHelper {
     }).toList();
   }
 
+  Future<void> removeNatureDestinations() async {
+    final db = await database;
+    await _deleteNatureDestinations(db);
+  }
+
+  Future<void> _deleteNatureDestinations(Database db) async {
+    await db.delete(
+      'destinations',
+      where: 'lower(trim(category)) IN '
+          '(${List.filled(natureDestinationCategories.length, '?').join(', ')})',
+      whereArgs: natureDestinationCategories.toList(),
+    );
+  }
+
   Future<void> cacheDestinations(List<Destination> destinations) async {
     final db = await database;
+    await _deleteNatureDestinations(db);
     final batch = db.batch();
     for (final destination in destinations) {
-      final row = destination.toMap();
+      final localRow = destination.toLocalMap();
       batch.insert(
         'destinations',
-        row,
+        localRow,
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
       batch.update(
         'destinations',
-        row,
+        localRow,
         where: 'id = ?',
         whereArgs: [destination.id],
       );
@@ -481,6 +477,39 @@ class DatabaseHelper {
   Future<void> deleteDestination(int id) async {
     final db = await database;
     await db.delete('destinations', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<CulturalRecord>> getCulturalRecords() async {
+    final db = await database;
+    final rows =
+        await db.query('cultural_records', orderBy: 'title COLLATE NOCASE');
+    return rows.map(CulturalRecord.fromLocalMap).toList();
+  }
+
+  Future<void> cacheCulturalRecords(List<CulturalRecord> records) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('cultural_records');
+      final batch = txn.batch();
+      for (final record in records) {
+        batch.insert('cultural_records', record.toLocalMap());
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  Future<void> cacheCulturalRecord(CulturalRecord record) async {
+    final db = await database;
+    await db.insert(
+      'cultural_records',
+      record.toLocalMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteCulturalRecord(int id) async {
+    final db = await database;
+    await db.delete('cultural_records', where: 'id = ?', whereArgs: [id]);
   }
 
   // ---------- Pengguna ----------
@@ -682,5 +711,21 @@ class DatabaseHelper {
     await db.delete('favorites',
         where: 'user_id = ? AND destination_id = ?',
         whereArgs: [userId, destinationId]);
+  }
+
+  Future<void> replaceFavoriteIds(int userId, Set<int> destinationIds) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('favorites', where: 'user_id = ?', whereArgs: [userId]);
+      final batch = txn.batch();
+      for (final destinationId in destinationIds) {
+        batch.insert(
+          'favorites',
+          {'user_id': userId, 'destination_id': destinationId},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 }

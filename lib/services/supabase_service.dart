@@ -2,9 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/destination.dart';
+import '../models/cultural_record.dart';
+import '../models/digital_book.dart';
 import '../models/destination_review.dart';
+import '../models/news_event.dart';
 import '../supabase_config.dart';
 import '../utils/destination_image_assets.dart';
+import '../utils/pdf_file_validation.dart';
 
 class SupabaseService {
   SupabaseService._();
@@ -14,6 +18,11 @@ class SupabaseService {
   static const imageBucket = 'destination-images';
   static const videoBucket = 'destination-videos';
   static const profileAvatarBucket = 'profile-avatars';
+  static const newsEventImageBucket = 'news-event-images';
+  static const newsEventAudioBucket = 'news-event-audio';
+  static const digitalBookBucket = 'digital-books';
+  static const digitalBookCoverBucket = 'digital-book-covers';
+  static const destinationAudioBucket = 'destination-audio';
 
   bool initialized = false;
   String? initializationError;
@@ -52,6 +61,268 @@ class SupabaseService {
         .toList();
   }
 
+  Future<List<CulturalRecord>> getCulturalRecords() async {
+    final rows = await client
+        .from('cultural_records')
+        .select()
+        .order('title', ascending: true);
+    return rows
+        .map((row) => CulturalRecord.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+  }
+
+  Future<List<NewsEvent>> getNewsEvents(
+      {bool includeUnpublished = false}) async {
+    var query = client.from('news_events').select();
+    if (!includeUnpublished) query = query.eq('is_published', true);
+    final rows = await query.order('created_at', ascending: false);
+    return rows
+        .map((row) => NewsEvent.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+  }
+
+  Future<NewsEvent> createNewsEvent(NewsEvent newsEvent) async {
+    final values = newsEvent.toMap()..remove('id');
+    final row =
+        await client.from('news_events').insert(values).select().single();
+    return NewsEvent.fromMap(Map<String, Object?>.from(row));
+  }
+
+  Future<int> recordNewsEventView(int newsEventId) async {
+    final result = await client.rpc(
+      'record_news_event_view',
+      params: {'p_news_event_id': newsEventId},
+    );
+    if (result is! num) {
+      throw StateError(
+          'Supabase mengembalikan jumlah pembuka berita yang tidak valid.');
+    }
+    return result.toInt();
+  }
+
+  Future<void> updateNewsEvent(NewsEvent newsEvent) async {
+    final values = newsEvent.toMap()..remove('id');
+    final rows = await client
+        .from('news_events')
+        .update(values)
+        .eq('id', newsEvent.id)
+        .select('id');
+    if (rows.isEmpty) {
+      throw Exception('Berita/event tidak ditemukan atau tidak dapat diubah.');
+    }
+  }
+
+  Future<void> deleteNewsEvent(int id) async {
+    final rows =
+        await client.from('news_events').delete().eq('id', id).select('id');
+    if (rows.isEmpty) {
+      throw Exception('Berita/event tidak ditemukan atau tidak dapat dihapus.');
+    }
+  }
+
+  Future<String> uploadNewsEventImage({
+    required int newsEventId,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final extension = _mediaExtension(fileName);
+    final contentType = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => throw const FormatException(
+          'Foto berita/event harus berformat JPG, PNG, atau WebP.'),
+    };
+    final path =
+        '$newsEventId/cover-${DateTime.now().microsecondsSinceEpoch}.$extension';
+    await client.storage.from(newsEventImageBucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    return client.storage.from(newsEventImageBucket).getPublicUrl(path);
+  }
+
+  Future<String> uploadNewsEventAudio({
+    required int newsEventId,
+    required String fileName,
+    required Uint8List bytes,
+  }) =>
+      _uploadMp3(
+        bucket: newsEventAudioBucket,
+        directory: '$newsEventId',
+        fileName: fileName,
+        bytes: bytes,
+      );
+
+  Future<String> uploadDestinationAudio({
+    required int destinationId,
+    required String fileName,
+    required Uint8List bytes,
+  }) =>
+      _uploadMp3(
+        bucket: destinationAudioBucket,
+        directory: '$destinationId',
+        fileName: fileName,
+        bytes: bytes,
+      );
+
+  Future<String> _uploadMp3({
+    required String bucket,
+    required String directory,
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (_mediaExtension(fileName) != 'mp3') {
+      throw const FormatException('Audio harus berformat MP3.');
+    }
+    if (bytes.length > 20 * 1024 * 1024) {
+      throw const FormatException('Ukuran audio maksimal 20 MB.');
+    }
+    if (bytes.isEmpty) throw const FormatException('Berkas audio kosong.');
+    final path =
+        '$directory/audio-${DateTime.now().microsecondsSinceEpoch}.mp3';
+    await client.storage.from(bucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'audio/mpeg',
+            upsert: false,
+          ),
+        );
+    return client.storage.from(bucket).getPublicUrl(path);
+  }
+
+  Future<List<DigitalBook>> getDigitalBooks() async {
+    final rows = await client
+        .from('digital_books')
+        .select()
+        .order('created_at', ascending: false);
+    return rows
+        .map((row) => DigitalBook.fromMap(Map<String, Object?>.from(row)))
+        .toList();
+  }
+
+  Future<DigitalBook> createDigitalBook(DigitalBook book) async {
+    final values = book.toMap()..remove('id');
+    if (values['created_at'] == null) values.remove('created_at');
+    try {
+      final row =
+          await client.from('digital_books').insert(values).select().single();
+      return DigitalBook.fromMap(Map<String, Object?>.from(row));
+    } on PostgrestException catch (error) {
+      _throwDigitalBookCategoryMigrationHint(error);
+      rethrow;
+    }
+  }
+
+  Future<void> updateDigitalBook(DigitalBook book) async {
+    final values = book.toMap()..remove('id');
+    late final List<dynamic> rows;
+    try {
+      rows = await client
+          .from('digital_books')
+          .update(values)
+          .eq('id', book.id)
+          .select('id');
+    } on PostgrestException catch (error) {
+      _throwDigitalBookCategoryMigrationHint(error);
+      rethrow;
+    }
+    if (rows.isEmpty) {
+      throw StateError('Buku digital tidak ditemukan atau tidak dapat diubah.');
+    }
+  }
+
+  Future<void> deleteDigitalBook(int id) async {
+    final rows =
+        await client.from('digital_books').delete().eq('id', id).select('id');
+    if (rows.isEmpty) {
+      throw StateError(
+          'Buku digital tidak ditemukan atau tidak dapat dihapus.');
+    }
+  }
+
+  Future<String> uploadDigitalBookPdf({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (_mediaExtension(fileName) != 'pdf') {
+      throw const FormatException('Buku digital harus berformat PDF.');
+    }
+    if (bytes.length > maxDigitalBookPdfBytes) {
+      throw const FormatException('Ukuran PDF maksimal 20 MB.');
+    }
+    if (!hasPdfSignature(bytes)) {
+      throw const FormatException('Berkas yang dipilih bukan PDF yang valid.');
+    }
+    final path = 'books/book-${DateTime.now().microsecondsSinceEpoch}.pdf';
+    await client.storage.from(digitalBookBucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'application/pdf',
+            upsert: false,
+          ),
+        );
+    return client.storage.from(digitalBookBucket).getPublicUrl(path);
+  }
+
+  Future<String> uploadDigitalBookCover({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final extension = _mediaExtension(fileName);
+    final contentType = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => throw const FormatException(
+          'Sampul buku harus berformat JPG, PNG, atau WebP.'),
+    };
+    if (bytes.isEmpty) {
+      throw const FormatException('Berkas sampul buku kosong.');
+    }
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw const FormatException('Ukuran sampul buku maksimal 5 MB.');
+    }
+    final path =
+        'covers/cover-${DateTime.now().microsecondsSinceEpoch}.$extension';
+    await client.storage.from(digitalBookCoverBucket).uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    return client.storage.from(digitalBookCoverBucket).getPublicUrl(path);
+  }
+
+  void _throwDigitalBookCategoryMigrationHint(PostgrestException error) {
+    if (error.code == 'PGRST204' &&
+        error.message.contains('category') &&
+        error.message.contains('digital_books')) {
+      throw StateError(
+        'Skema Supabase belum diperbarui: kolom kategori buku belum tersedia. '
+        'Periksa skema Supabase, lalu muat ulang aplikasi.',
+      );
+    }
+  }
+
+  Future<CulturalRecord> createCulturalRecord(CulturalRecord record) async {
+    final values = record.toMap()..remove('id');
+    final row =
+        await client.from('cultural_records').insert(values).select().single();
+    return CulturalRecord.fromMap(Map<String, Object?>.from(row));
+  }
+
+  Future<void> updateCulturalRecord(CulturalRecord record) async {
+    final values = record.toMap()..remove('id');
+    await client.from('cultural_records').update(values).eq('id', record.id);
+  }
+
+  Future<void> deleteCulturalRecord(int id) async {
+    await client.from('cultural_records').delete().eq('id', id);
+  }
+
   Future<Map<int, int>> getDestinationSearchCounts() async {
     final rows = await client
         .from('destination_search_stats')
@@ -71,6 +342,18 @@ class SupabaseService {
     if (result is! num) {
       throw StateError(
           'Supabase mengembalikan jumlah pencarian yang tidak valid.');
+    }
+    return result.toInt();
+  }
+
+  Future<int> recordDestinationView(int destinationId) async {
+    final result = await client.rpc(
+      'record_destination_view',
+      params: {'p_destination_id': destinationId},
+    );
+    if (result is! num) {
+      throw StateError(
+          'Supabase mengembalikan jumlah pembuka destinasi yang tidak valid.');
     }
     return result.toInt();
   }
@@ -151,15 +434,56 @@ class SupabaseService {
         .eq('user_id', userId);
   }
 
+  Future<Set<int>> getFavoriteDestinationIds(String userId) async {
+    final rows = await client
+        .from('destination_favorites')
+        .select('destination_id')
+        .eq('user_id', userId);
+    return rows.map((row) => (row['destination_id'] as num).toInt()).toSet();
+  }
+
+  Future<void> addFavoriteDestination({
+    required String userId,
+    required int destinationId,
+  }) async {
+    await client.from('destination_favorites').upsert(
+      {'user_id': userId, 'destination_id': destinationId},
+      onConflict: 'user_id,destination_id',
+      ignoreDuplicates: true,
+    );
+  }
+
+  Future<void> removeFavoriteDestination({
+    required String userId,
+    required int destinationId,
+  }) async {
+    await client
+        .from('destination_favorites')
+        .delete()
+        .eq('user_id', userId)
+        .eq('destination_id', destinationId);
+  }
+
   Future<void> upsertUserProfile({
     required User user,
     required String name,
   }) async {
     await client.from('profiles').upsert({
       'id': user.id,
-      'email': user.email?.toLowerCase(),
+      'email': user.email?.toLowerCase() ?? '',
       'full_name': name,
       'last_sign_in_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  Future<void> updateUserProfile({
+    required User user,
+    required String name,
+  }) async {
+    await client.from('profiles').upsert({
+      'id': user.id,
+      'email': user.email?.toLowerCase() ?? '',
+      'full_name': name,
     });
   }
 
@@ -189,19 +513,33 @@ class SupabaseService {
   }
 
   Future<void> publishDestinations(List<Destination> destinations) async {
+    final values = destinations.map((destination) {
+      final category = canonicalDestinationEditorCategory(destination.category);
+      if (category == null) {
+        throw const FormatException(
+          'Supabase hanya menerima destinasi kategori kebudayaan.',
+        );
+      }
+      return destination.copyWith(category: category).toMap();
+    }).toList();
     for (var start = 0; start < destinations.length; start += 500) {
       final end = (start + 500).clamp(0, destinations.length);
       await client.from('destinations').upsert(
-            destinations
-                .sublist(start, end)
-                .map((item) => item.toMap())
-                .toList(),
+            values.sublist(start, end),
             onConflict: 'id',
           );
     }
   }
 
   Future<Destination> createDestination(Destination destination) async {
+    final canonicalCategory =
+        canonicalDestinationEditorCategory(destination.category);
+    if (canonicalCategory == null) {
+      throw const FormatException(
+        'Pilih kategori yang tersedia pada katalog kebudayaan.',
+      );
+    }
+    destination = destination.copyWith(category: canonicalCategory);
     final values = destination.toMap()..remove('id');
     final row =
         await client.from('destinations').insert(values).select().single();
@@ -209,6 +547,14 @@ class SupabaseService {
   }
 
   Future<void> updateDestination(Destination destination) async {
+    final canonicalCategory =
+        canonicalDestinationEditorCategory(destination.category);
+    if (canonicalCategory == null) {
+      throw const FormatException(
+        'Pilih kategori yang tersedia pada katalog kebudayaan.',
+      );
+    }
+    destination = destination.copyWith(category: canonicalCategory);
     final values = destination.toMap()..remove('id');
     final rows = await client
         .from('destinations')
@@ -356,7 +702,13 @@ class SupabaseService {
     final uploaded = <Destination>[];
 
     for (final destination in destinations) {
-      var updated = destination;
+      final category = canonicalDestinationEditorCategory(destination.category);
+      if (category == null) {
+        throw const FormatException(
+          'Supabase hanya menerima destinasi kategori kebudayaan.',
+        );
+      }
+      var updated = destination.copyWith(category: category);
       final destinationSlug = destinationImageSlug(destination.name);
       final imageAsset = findDestinationImageAsset(
         destination.name,

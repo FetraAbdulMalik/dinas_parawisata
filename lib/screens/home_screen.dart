@@ -19,8 +19,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late final PageController _featuredController =
-      PageController(viewportFraction: 0.9);
+  late final PageController _featuredController = PageController();
   int _featuredIndex = 0;
 
   @override
@@ -35,7 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final featured = state.popularDestinations.take(3).toList();
     final list = state.destinations;
     return ListView(
-      padding: const EdgeInsets.only(top: 20, bottom: 24),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
         if (featured.isNotEmpty && state.query.isEmpty)
           Column(
@@ -101,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _destinationList(List<Destination> destinations) {
     if (destinations.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: Text('Destinasi tidak ditemukan.')),
       );
@@ -141,7 +140,7 @@ class _MostSearchedPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Destinasi Paling Dicari',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
@@ -162,10 +161,11 @@ class _MostSearchedPanel extends StatelessWidget {
               onTap: () => onTap(destinations[i]),
             ),
           if (destinations.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text(
-                'Belum ada data pencarian. Destinasi yang dibuka dari hasil pencarian akan muncul di sini.',
+
+                  'Belum ada data pencarian. Destinasi yang dibuka dari hasil pencarian akan muncul di sini.',
                 style: TextStyle(fontSize: 12, height: 1.4),
               ),
             ),
@@ -288,64 +288,57 @@ class _FeaturedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () => openDetail(context, destination),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              DestinationImage(
-                url: destination.imageUrl,
-                fallbackAsset: destination.imageAsset,
-                radius: 0,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DestinationImage(
+            url: destination.imageUrl,
+            fallbackAsset: destination.imageAsset,
+            radius: 0,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Colors.black54],
               ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black54],
-                  ),
+            ),
+          ),
+          Positioned(
+            left: 12,
+            bottom: 12,
+            right: 56,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  destination.name.toUpperCase(),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15),
                 ),
-              ),
-              Positioned(
-                left: 12,
-                bottom: 12,
-                right: 56,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                Row(
                   children: [
-                    Text(
-                      destination.name.toUpperCase(),
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on,
-                            size: 12, color: Colors.white),
-                        const SizedBox(width: 2),
-                        Text(destination.location,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 11)),
-                      ],
-                    ),
+                    const Icon(Icons.location_on,
+                        size: 12, color: Colors.white),
+                    const SizedBox(width: 2),
+                    Text(destination.location,
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 11)),
                   ],
                 ),
-              ),
-              const Positioned(
-                right: 10,
-                bottom: 10,
-                child:
-                    Icon(Icons.play_circle_fill, color: Colors.white, size: 37),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          const Positioned(
+            right: 10,
+            bottom: 10,
+            child: Icon(Icons.play_circle_fill, color: Colors.white, size: 37),
+          ),
+        ],
       ),
     );
   }

@@ -19,7 +19,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 }
 
 class AppColors {
-  static const green = Color(0xFF2B6A0A);
+  static const green = Color(0xFF12345A);
   static const background = Color(0xFFE9ECF1);
   static const text = Color(0xFF1A1A1A);
   static const muted = Color(0xFF6B7280);

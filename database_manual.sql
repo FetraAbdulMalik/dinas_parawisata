@@ -3,7 +3,7 @@
 -- Akun users tidak diisi karena harus berasal dari pendaftaran sungguhan.
 
 PRAGMA foreign_keys = ON;
-PRAGMA user_version = 8;
+PRAGMA user_version = 21;
 
 BEGIN TRANSACTION;
 
@@ -21,16 +21,39 @@ CREATE TABLE destinations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   category TEXT NOT NULL,
+  heritage_class TEXT NOT NULL DEFAULT '',
+  designation_status TEXT NOT NULL DEFAULT '',
   location TEXT NOT NULL,
   description TEXT NOT NULL,
   history TEXT,
-  latitude REAL NOT NULL,
-  longitude REAL NOT NULL,
+  latitude REAL,
+  longitude REAL,
   image_url TEXT,
   image_asset TEXT,
   audio_asset TEXT,
   video_asset TEXT,
-  video_url TEXT
+  video_url TEXT,
+  opening_hours TEXT,
+  ticket_price TEXT,
+  facilities TEXT,
+  contact TEXT,
+  no_sk_bupati TEXT NOT NULL DEFAULT '',
+  verification_status TEXT NOT NULL DEFAULT 'Perlu verifikasi',
+  source_reference TEXT NOT NULL DEFAULT '',
+  practical_info_updated_at TEXT
+);
+
+CREATE TABLE cultural_records (
+  id INTEGER PRIMARY KEY,
+  module_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  latitude REAL,
+  longitude REAL,
+  image_urls_json TEXT NOT NULL DEFAULT '[]',
+  details_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT
 );
 
 CREATE TABLE favorites (
@@ -48,13 +71,7 @@ INSERT INTO destinations
   (name, category, location, description, latitude, longitude)
 VALUES
   ('Candi Cangkuang', 'Cagar Budaya', 'Leles, Garut', '', -7.1033, 107.9172),
-  ('Situ Cangkuang', 'Danau', 'Leles, Garut', '', -7.1050, 107.9150),
-  ('Kawah Talaga Bodas', 'Kawah', 'Wanaraja, Garut', '', -7.2092, 107.7347),
-  ('Gunung Papandayan', 'Gunung', 'Cisurupan, Garut', '', -7.3195, 107.7306),
-  ('Situ Bagendit', 'Danau', 'Banyuresmi, Garut', '', -7.1672, 107.9494),
   ('Kampung Pulo', 'Cagar Budaya', 'Leles, Garut', '', -7.1028, 107.9181),
-  ('Pemandian Air Panas Cipanas', 'Alam', 'Tarogong Kaler, Garut', '', -7.1850, 107.8020),
-  ('Pantai Santolo', 'Laut', 'Cikelet, Garut', '', -7.6678, 107.7219),
   ('Lais', 'Warisan Budaya Tak Benda', 'Cibatu, Garut', '', -7.0830, 107.9840),
   ('Surak Ibra', 'Warisan Budaya Tak Benda', 'Wanaraja, Garut', '', -7.1740, 107.9560),
   ('Badeng', 'Warisan Budaya Tak Benda', 'Sanding, Malangbong, Garut', '', -7.0200, 108.0900);
